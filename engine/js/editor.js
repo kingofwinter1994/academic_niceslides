@@ -109,15 +109,18 @@ function edit() {
 <div class="e-draft" hidden>发现上次没保存的修改：<button data-d="restore">恢复</button><button data-d="discard">丢弃</button></div>
 <aside class="e-list"></aside><aside class="e-insp"></aside><div class="e-scrub"></div><div id="e-tb"></div><div id="e-gut"><i></i></div><div id="lx-lintbox"></div>`;
   $('.e-top').onclick = e => { const a = e.target.dataset.a; if (!a) return;
-    if (a === 'present') present(ST.i, 0); else if (a === 'gallery') gallery();
-    else if (a === 'undo') { if (ED.undo.length) { ED.redo.push(JSON.stringify(LX.D)); LX.D = JSON.parse(ED.undo.pop()); deckChanged(); redraw(); } }
-    else if (a === 'redo') { if (ED.redo.length) { ED.undo.push(JSON.stringify(LX.D)); LX.D = JSON.parse(ED.redo.pop()); deckChanged(); redraw(); } }
+    if (a === 'present') { e.stopPropagation(); ST.from = 'edit'; present(ST.i, 0); if (!ED.presentHinted) { ED.presentHinted = true; toast('按 Esc 返回编辑'); } }
+    else if (a === 'gallery') gallery();
+    else if (a === 'undo') { if (ED.undo.length) { ED.redo.push(JSON.stringify(LX.D)); LX.D = JSON.parse(ED.undo.pop()); ST.style = LX.STY[LX.D.meta.style] ? LX.D.meta.style : ORDER[0]; deckChanged(); redraw(); } }
+    else if (a === 'redo') { if (ED.redo.length) { ED.undo.push(JSON.stringify(LX.D)); LX.D = JSON.parse(ED.redo.pop()); ST.style = LX.STY[LX.D.meta.style] ? LX.D.meta.style : ORDER[0]; deckChanged(); redraw(); } }
     else if (a === 'project-save') saveProject();
     else if (a === 'html') save((txt(LX.D.meta.short) || 'deck').replace(/[^\w一-鿿]+/g, '-') + '.html', fileHTML(), 'text/html');
     else if (a === 'json') save('deck.json', deckJSON(), 'application/json');
     else if (a === 'copy') navigator.clipboard.writeText(deckJSON()).then(() => toast('已复制 deck.json 的内容'), () => toast('浏览器拒绝了复制'));
     else if (a === 'pdf') { staticMode('expand'); setTimeout(() => { try { print(); } catch (_) {} edit(); }, 300); } };
-  redraw(); initSave();
+  initSave();
+  if (LX.STY[ST.style] && ST.style !== (LX.D.meta.style || ORDER[0])) commit(() => { LX.D.meta.style = ST.style; });
+  else redraw();
 }
 function save(name, text, type) {
   try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; document.body.appendChild(a); a.click(); a.remove();
@@ -136,13 +139,24 @@ function redraw() {
   stage.innerHTML = deckHTML(ST.style); const S = $$('.slide', stage); S.forEach((x, k) => x.classList.toggle('cur', k === ST.i));
   const cur = S[ST.i], steps = +cur.dataset.steps, at = Math.min(ED.prev, steps); applyStep(cur, at);
   const fit = () => document.body.style.setProperty('--fit', Math.min((innerWidth - 640) / 1920, (innerHeight - 150) / 1080)); fit(); onresize = () => ST.mode === 'edit' && fit();
+  const bu = $('.e-top [data-a="undo"]'), br = $('.e-top [data-a="redo"]');
+  if (bu) bu.disabled = !ED.undo.length; if (br) br.disabled = !ED.redo.length;
   // slide list
   $('.e-list').innerHTML = LX.D.slides.map((x, k) => `<div class="e-item${k === ST.i ? ' on' : ''}" data-k="${k}"><i>${k + 1}</i><span>${esc(plain(x.title))}</span>
-<em><button data-m="up" title="上移">↑</button><button data-m="down" title="下移">↓</button><button data-m="dup" title="复制这一页">⧉</button><button data-m="del" title="删除这一页">✕</button></em></div>`).join('');
-  $('.e-list').onclick = e => { const it = e.target.closest('.e-item'); if (!it) return; const k = +it.dataset.k, m = e.target.dataset.m, A = LX.D.slides;
+<em><button data-m="up" title="上移">↑</button><button data-m="down" title="下移">↓</button><button data-m="dup" title="复制这一页">⧉</button><button data-m="del" title="删除这一页">✕</button></em></div>`).join('') +
+    `<button class="e-add-slide" data-m="new">＋ 新建一页</button>`;
+  $('.e-list').onclick = e => { const m = e.target.dataset.m, A = LX.D.slides;
+    if (m === 'new') { commit(() => { const ids = new Set(A.map(x => x.id)); let n = 1; while (ids.has('slide-' + n)) n++;
+      const sec = typeof A[ST.i].section === 'number' ? A[ST.i].section : 0;
+      A.splice(ST.i + 1, 0, {id: 'slide-' + n, layout: 'flow', section: sec, full: true, title: '点这里写这一页的核心结论',
+        steps: ['点这里写第一条要点，说明一个完整意思。', '点这里写第二条要点，可按需要增删或调整。']}); ST.i += 1; ED.prev = 99; }); return; }
+    const it = e.target.closest('.e-item'); if (!it) return; const k = +it.dataset.k;
     if (!m) { ST.i = k; ED.prev = 99; return redraw(); }
-    commit(() => { if (m === 'up' && k > 0) { [A[k - 1], A[k]] = [A[k], A[k - 1]]; ST.i = k - 1; } else if (m === 'down' && k < A.length - 1) { [A[k + 1], A[k]] = [A[k], A[k + 1]]; ST.i = k + 1; }
-      else if (m === 'dup') { const c = JSON.parse(JSON.stringify(A[k])); c.id += '-copy'; A.splice(k + 1, 0, c); ST.i = k + 1; } else if (m === 'del' && A.length > 1) { A.splice(k, 1); ST.i = Math.min(k, A.length - 1); } }); };
+    if (m === 'up') { if (k > 0) commit(() => { [A[k - 1], A[k]] = [A[k], A[k - 1]]; ST.i = k - 1; }); }
+    else if (m === 'down') { if (k < A.length - 1) commit(() => { [A[k + 1], A[k]] = [A[k], A[k + 1]]; ST.i = k + 1; }); }
+    else if (m === 'dup') commit(() => { const c = JSON.parse(JSON.stringify(A[k])), ids = new Set(A.map(x => x.id)), base = (A[k].id || 'slide').replace(/-copy(?:-\d+)?$/, '');
+      let id = base + '-copy', n = 2; while (ids.has(id)) id = `${base}-copy-${n++}`; c.id = id; A.splice(k + 1, 0, c); ST.i = k + 1; });
+    else if (m === 'del') { if (A.length > 1) { commit(() => { A.splice(k, 1); ST.i = Math.min(k, A.length - 1); }); toast('已删除，可点撤销恢复'); } else toast('至少保留一页'); } };
   // step scrubber
   $('.e-scrub').innerHTML = `<span>预览第几次点击：</span>` + Array.from({length: steps + 1}, (_, k) => `<button data-k="${k}" class="${k === at ? 'on' : ''}">${k === 0 ? '刚翻到这页' : '点击 ' + k}</button>`).join('');
   $('.e-scrub').onclick = e => { if (e.target.dataset.k != null) { ED.prev = +e.target.dataset.k; redraw(); } };
@@ -206,16 +220,21 @@ function figureEditor() {
   const s = LX.D.slides[ST.i], fg = s.figure, im = LX.IMG[fg.src], crop = [...(fg.crop || [0, 0, 1, 1])];
   const fo = fg.focus ? fg.focus.box : [0.25, 0.25, 0.5, 0.5], foc = [crop[0] + fo[0] * crop[2], crop[1] + fo[1] * crop[3], fo[2] * crop[2], fo[3] * crop[3]];
   const W = Math.min(innerWidth - 120, 1000, (innerHeight - 220) * im.w / im.h), H = W * im.h / im.w, m = document.createElement('div'); m.className = 'e-modal';
-  m.innerHTML = `<div class="e-box"><p><b>原图的裁切和放大区域</b>　实线框是页面上显示的范围，虚线框是点击后放大到的范围。拖动框移动，拖右下角改大小。原图本身不会被改动。</p>
-<div class="e-canvas" style="width:${W}px;height:${H}px;background-image:url(${im.uri})"><div class="e-rect crop"><i></i></div><div class="e-rect focus"><i></i></div></div>
+  const handles = '<i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i>';
+  m.innerHTML = `<div class="e-box"><p><b>原图的裁切和放大区域</b>　实线框是页面上显示的范围，虚线框是点击后放大到的范围。拖动框移动，拖四个角改大小。原图本身不会被改动。</p>
+<div class="e-canvas" style="width:${W}px;height:${H}px;background-image:url(${im.uri})"><div class="e-rect crop">${handles}</div><div class="e-rect focus">${handles}</div></div>
 <p><label><input type="checkbox" class="e-usef"${fg.focus ? ' checked' : ''}> 点击后放大到虚线框</label><span class="e-sp"></span><button data-a="cancel">取消</button><button data-a="ok" class="pri">完成</button></p></div>`;
   document.body.appendChild(m);
   const bind = (cls, b) => { const r = $('.' + cls, m), put = () => Object.assign(r.style, {left: b[0] * W + 'px', top: b[1] * H + 'px', width: b[2] * W + 'px', height: b[3] * H + 'px'}); put();
-    r.onpointerdown = e => { e.preventDefault(); r.setPointerCapture(e.pointerId); const rs = e.target.tagName === 'I', x0 = e.clientX, y0 = e.clientY, b0 = [...b];
+    r.onpointerdown = e => { e.preventDefault(); r.setPointerCapture(e.pointerId); const h = e.target.dataset.h || '', x0 = e.clientX, y0 = e.clientY, b0 = [...b], r0 = b0[0] + b0[2], bot0 = b0[1] + b0[3];
       r.onpointermove = ev => { const dx = (ev.clientX - x0) / W, dy = (ev.clientY - y0) / H;
-        if (rs) { b[2] = Math.max(.05, Math.min(1 - b0[0], b0[2] + dx)); b[3] = Math.max(.05, Math.min(1 - b0[1], b0[3] + dy)); }
-        else { b[0] = Math.max(0, Math.min(1 - b0[2], b0[0] + dx)); b[1] = Math.max(0, Math.min(1 - b0[3], b0[1] + dy)); } put(); };
-      r.onpointerup = () => { r.onpointermove = null; }; }; };
+        if (h) {
+          if (h.includes('w')) { const nx = Math.max(0, Math.min(r0 - .05, b0[0] + dx)); b[0] = nx; b[2] = r0 - nx; }
+          if (h.includes('e')) b[2] = Math.max(.05, Math.min(1 - b0[0], b0[2] + dx));
+          if (h.includes('n')) { const ny = Math.max(0, Math.min(bot0 - .05, b0[1] + dy)); b[1] = ny; b[3] = bot0 - ny; }
+          if (h.includes('s')) b[3] = Math.max(.05, Math.min(1 - b0[1], b0[3] + dy));
+        } else { b[0] = Math.max(0, Math.min(1 - b0[2], b0[0] + dx)); b[1] = Math.max(0, Math.min(1 - b0[3], b0[1] + dy)); } put(); };
+      r.onpointerup = r.onpointercancel = () => { r.onpointermove = null; }; }; };
   bind('crop', crop); bind('focus', foc);
   const uf = $('.e-usef', m), tog = () => $('.focus', m).style.display = uf.checked ? '' : 'none'; uf.onchange = tog; tog();
   m.onclick = e => { const a = e.target.dataset.a; if (!a) return; m.remove(); if (a !== 'ok') return;
@@ -386,8 +405,8 @@ function editLabel(node) {
   tb.onmousedown = null;
 }
 /* images: logos, the recurring anchor, paper figures */
-function assetTB(node) {
-  const a = node.dataset.asset, s = LX.D.slides[ST.i], m = LX.D.meta, tb = $('#e-tb'); hideTB(); const box = node.classList.contains('asset') ? node.firstElementChild : node; box.classList.add('e-sel'); tb.className = 'img';
+function assetTB(node, replaced = false) {
+  const a = node.dataset.asset, s = LX.D.slides[ST.i], m = LX.D.meta, tb = $('#e-tb'); hideTB(); tb.onmousedown = null; const box = node.classList.contains('asset') ? node.firstElementChild : node; box.classList.add('e-sel'); tb.className = 'img';
   if (a.startsWith('logo.')) { const k = +a.split('.')[1], l = m.logos[k];
     tb.innerHTML = `<b>Logo ${k + 1}</b><button data-f="rep">换一张图片</button><button data-f="dark">${l.dark ? '换' : '加'}深色背景用的版本</button>${k ? '<button data-f="first">放到最前</button>' : ''}<button data-f="add">再加一个 logo</button><button data-f="del">删除</button>
 <p class="e-hint">页脚只放第一个 logo，扉页放全部。图片不会被拉伸或改色。</p>`;
@@ -407,10 +426,18 @@ function assetTB(node) {
   else if (a === 'figure') { const fg = s.figure;
     tb.innerHTML = `<b>论文原图</b><button data-f="crop">裁切与放大</button><button data-f="rep">换一张图片</button>
 <label class="e-tpx">原图里最小的字约 <input type="number" min="4" step="1" value="${fg.text_px || ''}"> 像素高</label>${layoutButtons(s)}
-<p class="e-hint">字高用来检查放映时是否看得清；用 extract.py 取图时会自动填写。</p>`;
-    $('.e-tpx input', tb).onchange = e => commit(() => { fg.text_px = +e.target.value || 0; });
+<label class="e-fsrc">图片来源 <input type="text" value="${esc(fg.source || '')}" placeholder="例如：Figure 2 of Author (Year)"></label>
+<p class="e-hint${replaced ? ' e-rephint' : ''}">${replaced ? '已换图：请填写图片来源，并核对原图里最小的字高（若太小请点“裁切与放大”）。' : '字高用来检查放映时是否看得清；用 extract.py 取图时会自动填写。'}</p>`;
+    const tpxIn = $('.e-tpx input', tb), srcIn = $('.e-fsrc input', tb);
+    tpxIn.onchange = e => commit(() => { fg.text_px = +e.target.value || 0; });
+    srcIn.onchange = e => commit(() => { fg.source = e.target.value.trim(); });
+    tpxIn.onkeydown = srcIn.onkeydown = e => { if (!e.isComposing && e.key === 'Enter') e.target.blur(); };
     tb.onclick = e => { const f = (e.target.closest('[data-f]') || {}).dataset?.f; if (!f) return;
-      if (f === 'crop') { hideTB(); figureEditor(); } else if (f === 'rep') pickImage((key, im) => commit(() => { fg.src = key; fg.crop = [0, 0, 1, 1]; delete fg.focus; delete fg.cover; fg.text_px = Math.max(8, Math.round(im.h / 70)); fg.source = 'replace with the figure’s source'; }));
+      if (f === 'crop') { hideTB(); figureEditor(); } else if (f === 'rep') pickImage((key, im) => {
+        commit(() => { fg.src = key; fg.crop = [0, 0, 1, 1]; delete fg.focus; delete fg.cover; fg.text_px = Math.max(8, Math.round(im.h / 70)); fg.source = ''; });
+        toast('已换图：请填写图片来源，并核对原图里最小的字高');
+        const pf = $('#stage .slide.cur [data-asset="figure"]'); if (pf) assetTB(pf, true);
+      });
       else layoutAct(s, f); }; }
   placeTB(box.getBoundingClientRect());
 }

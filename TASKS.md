@@ -32,3 +32,11 @@
 - [x] Add right-panel inspector section "文字大小" with per-item reset buttons.
 - [x] Update `SKILL.md` and editor hints.
 - [x] Write and run `tests/editor/test_size.py`, full 17-style lint, and 5-style pixel-identical check; commit on `ed-style`.
+
+## Round 2 Track `flow` (`r2-flow`)
+- [x] P0-4: Present from editor starts at step 0, Esc returns to editor, show one-time hint ("按 Esc 返回编辑").
+- [x] P0-5: Sync `ST.style` on undo/redo; commit `LX.D.meta.style` when entering editor after picking a style in gallery.
+- [x] P2-2: Disable 撤销/重做 buttons when their stacks are empty.
+- [x] P2-3: Add "＋ 新建一页" button, unique duplicate slide IDs (`-copy`, `-copy-2`, …), and delete undo toast.
+- [x] P1-5: Add "图片来源" input in figure toolbar, Chinese hint after replacing image, and 4-corner resize in crop modal.
+- [x] Run 17-style build+lint, existing editor tests (`test_size.py`, `test_save.py`), and new `tests/editor/test_flow.py`; commit on `r2-flow`.

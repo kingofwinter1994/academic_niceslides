@@ -54,7 +54,7 @@ function gallery() {
     $('.g-lede').innerHTML = view === 'compare' ? '' : `<b>${esc(LX.STY[view].cn)} · ${esc(LX.STY[view].en)}</b>　${esc(LX.STY[view].line)}`;
     $('.g-sheet').innerHTML = view === 'compare' ? ORDER.map(s => `<figure>${frame(s, page)}<figcaption>${esc(LX.STY[s].cn)}</figcaption></figure>`).join('') : LX.D.slides.map((_, i) => `<figure>${frame(view, i)}</figure>`).join('');
     $$('.g-sheet .frame').forEach(f => { applyStep($('.slide', f), 99); ro.observe(f); fit(f); f.onclick = e => { e.stopPropagation(); ST.style = f.dataset.s; ST.from = 'gallery'; present(+f.dataset.i, 0); }; }); }
-  $$('.g-nav a').forEach(a => a.onclick = e => { e.preventDefault(); if (a.dataset.v === 'edit') { ST.from = 'gallery'; return edit(); } view = a.dataset.v; draw(); });
+  $$('.g-nav a').forEach(a => a.onclick = e => { e.preventDefault(); if (a.dataset.v === 'edit') { if (LX.STY[view]) ST.style = view; ST.from = 'gallery'; return edit(); } view = a.dataset.v; draw(); });
   $$('.g-pick button').forEach(b => b.onclick = () => { page = +b.dataset.p; draw(); });
   draw();
 }
@@ -68,6 +68,6 @@ addEventListener('keydown', e => {
   else if (e.key === 'n') document.body.classList.toggle('notes');
   else if (e.key === 'd') { document.body.classList.toggle('sources'); showSlide(); }
   else if (e.key === 's') { ST.style = ORDER[(ORDER.indexOf(ST.style) + 1) % ORDER.length]; present(ST.i, ST.at); toast(LX.STY[ST.style].cn + ' · ' + LX.STY[ST.style].en); }
-  else if (e.key === 'e') edit();
+  else if (e.key === 'e' || (e.key === 'Escape' && ST.from === 'edit')) edit();
   else if (e.key === 'g' || (e.key === 'Escape' && ST.from === 'gallery')) gallery();
 });
