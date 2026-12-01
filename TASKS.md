@@ -1,5 +1,14 @@
 # Tasks
 
+- [x] Add Playwright editor cases; record that Chrome exits with SIGABRT before baseline results.
+- [x] Fix isolated text and inspector code paths; browser confirmation remains pending.
+- [x] Document the open editor bugs and run build and syntax checks.
+- [ ] Rerun the follow-up editor suite and all 17 lint styles outside this sandbox.
+- [ ] Keep this follow-up uncommitted until the coordinator checks it outside the sandbox.
+- [x] Correct editor cases 05, 07, 08, and 10 using the live deck and visible controls.
+- [x] Fix multiline paste, partial formatting, and typed-space serialization; add browser coverage.
+- [x] Run available focused checks and update editor bug status.
+
 - [x] Extract the archive to `~/code/academic_niceslides` and check GitHub login.
 - [x] Add the MIT license and credit Lemo-Opuscar.
 - [x] Commit and publish the repository as public.

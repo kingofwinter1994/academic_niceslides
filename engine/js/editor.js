@@ -178,7 +178,7 @@ ${identityPanel()}${layoutPanel(s)}${sizePanel(cur)}<details open><summary>风�
   $$('.e-form [data-f]', insp).forEach(f => { f.onfocus = () => ED.last = f; f.onchange = () => commit(() => { const p = f.dataset.f;
     if (p.endsWith('.size')) return setSize(p.slice(0, -5), +f.value);
     const old = getP(s, p);
-    setP(s, p, f.type === 'checkbox' ? f.checked : typeof old === 'number' ? +f.value : Array.isArray(old) ? f.value.split(',').map(x => isNaN(+x) || x.trim() === '' ? x.trim() : +x) : f.value); }); });
+    setP(s, p, f.type === 'checkbox' ? f.checked : typeof old === 'number' ? +f.value : Array.isArray(old) ? f.value.split(',').map((x, i) => typeof old[i] === 'number' && x.trim() !== '' && !isNaN(+x) ? +x : x.trim()) : f.value); }); });
   const fb = $('.e-fig', insp); if (fb) fb.onclick = figureEditor;
   bindPanels(insp, s, cur);
   const gb = $('.e-gap', insp), sb = $('.e-sig', insp), nx = () => Math.min(4, +cur.dataset.steps + 1);
@@ -248,21 +248,39 @@ function pickImage(cb) { const i = document.createElement('input'); i.type = 'fi
 /* markup <-> page: the page shows formatted text; on leaving, the DOM is turned back into deck markup */
 function ser(n) { let o = '';
   for (const c of n.childNodes) {
-    if (c.nodeType === 3) { o += c.textContent.replace(/[\[\]|]/g, ''); continue; } if (c.nodeType !== 1) continue;
+    if (c.nodeType === 3) { o += c.textContent; continue; } if (c.nodeType !== 1) continue;
     if (c.dataset.fact) o += `{${c.dataset.fact}}`; else if (c.classList.contains('cite')) o += `[c|${c.textContent}]`;
     else if (c.classList.contains('k')) { const k = ['s', 'a', 'b', 'e', 'm'].find(x => c.classList.contains(x)), t = ser(c); o += t.trim() && k ? `[${k}|${t}]` : t; }
     else if (c.tagName === 'BR') o += '\n'; else o += ser(c); }
   return o; }
 function fmt(elm, kind) {
   const sel = getSelection(); if (!sel.rangeCount) return; const r = sel.getRangeAt(0); if (!elm.contains(r.commonAncestorContainer)) return;
-  const kOf = n => { const e = (n.nodeType === 1 ? n : n.parentElement).closest('.k'); return e && elm.contains(e) && e !== elm ? e : null; };
-  const ks = kOf(r.startContainer), ke = kOf(r.endContainer); if (ks) r.setStartBefore(ks); if (ke) r.setEndAfter(ke);
   if (r.collapsed) return toast('先选中要改的文字');
   const probe = r.cloneContents(); if (probe.querySelector('.cite')) return toast('文献引用保持原样，不能再加格式');
   const frag = r.extractContents(); frag.querySelectorAll('.k').forEach(x => x.replaceWith(...x.childNodes));
-  let node = frag; if (kind !== 'clear') { node = document.createElement(kind === 's' ? 'strong' : 'span'); node.className = 'k ' + kind; node.appendChild(frag); }
-  const last = node.nodeType === 11 ? node.lastChild : node; r.insertNode(node); sel.removeAllRanges(); const nr = document.createRange();
-  if (last && last.parentNode) { nr.setStartAfter(last); nr.collapse(true); sel.addRange(nr); } ED.range = nr.cloneRange(); }
+  const node = document.createElement(kind === 's' ? 'strong' : 'span');
+  if (kind !== 'clear') node.className = 'k ' + kind;
+  node.appendChild(frag); r.insertNode(node);
+  // A range inside a formatted span collapses inside that span. Split it around the replacement.
+  while (node.parentElement !== elm && node.parentElement?.classList.contains('k')) {
+    const old = node.parentElement, after = old.cloneNode(false);
+    while (node.nextSibling) after.appendChild(node.nextSibling);
+    old.after(node, after);
+    const tail = old.lastChild;
+    if (tail?.nodeType === 3) { const m = /\s+$/.exec(tail.textContent);
+      if (m) { tail.textContent = tail.textContent.slice(0, -m[0].length); node.before(document.createTextNode(m[0])); } }
+    if (!old.textContent) old.remove();
+    if (!after.textContent) after.remove();
+    else {
+      const first = after.firstChild;
+      if (first?.nodeType === 3) { const m = /^\s+/.exec(first.textContent);
+        if (m) { first.textContent = first.textContent.slice(m[0].length); after.before(document.createTextNode(m[0])); } }
+      if (!after.textContent) after.remove();
+    }
+  }
+  if (kind === 'clear') node.replaceWith(...node.childNodes);
+  sel.removeAllRanges(); const nr = document.createRange(); nr.selectNodeContents(elm); nr.collapse(false);
+  sel.addRange(nr); ED.range = nr.cloneRange(); }
 function insertFact(k) {
   const elm = ED.editing; if (!elm) return; elm.focus(); const sel = getSelection(); sel.removeAllRanges(); let r = ED.range;
   if (!r || !elm.contains(r.commonAncestorContainer)) { r = document.createRange(); r.selectNodeContents(elm); r.collapse(false); }
@@ -310,9 +328,23 @@ function isOverflowing(elm, cur) {
   }
   return false;
 }
+function normalSpaces(t, src) {
+  if (!t.includes('\u00a0') || t === src) return t;
+  if (!src.includes('\u00a0')) return t.replace(/\u00a0/g, ' ');
+  // Keep only nonbreaking spaces that still match a character in the source text.
+  const rows = Array.from({length: src.length + 1}, () => new Uint32Array(t.length + 1));
+  for (let i = src.length - 1; i >= 0; i--) for (let j = t.length - 1; j >= 0; j--)
+    rows[i][j] = src[i] === t[j] ? rows[i + 1][j + 1] + 1 : Math.max(rows[i + 1][j], rows[i][j + 1]);
+  const keep = new Set(); let i = 0, j = 0;
+  while (i < src.length && j < t.length) {
+    if (src[i] === t[j]) { if (t[j] === '\u00a0') keep.add(j); i++; j++; }
+    else if (rows[i + 1][j] >= rows[i][j + 1]) i++; else j++;
+  }
+  return t.split('').map((c, k) => c === '\u00a0' && !keep.has(k) ? ' ' : c).join('');
+}
 function finishText(keep, then) { const elm = ED.editing; if (!elm) return; ED.editing = null;
   const p = elm.dataset.path, src = getText(p), oldSz = ED.size0 ?? getSize(p), newSz = ED.size ?? oldSz;
-  const t = ser(elm).split('\n').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');  // keep the author's line breaks
+  const t = normalSpaces(ser(elm), src);  // keep the author's spaces and line breaks
   const textChanged = keep && t !== src, sizeChanged = keep && newSz !== oldSz;
   if (then) return commit(() => { if (textChanged) setText(p, t); if (sizeChanged) setSize(p, newSz); then(); });
   if (textChanged || sizeChanged) commit(() => { if (textChanged) setText(p, t); if (sizeChanged) setSize(p, newSz); }); else redraw(); }
@@ -371,7 +403,14 @@ function editText(elm, ev) {
     if (k.key === 'Enter' && k.shiftKey) { k.preventDefault(); document.execCommand('insertLineBreak'); syncSizeUI(); } else if (k.key === 'Enter') { k.preventDefault(); finishText(true); } else if (k.key === 'Escape') finishText(false);
     else if ((k.metaKey || k.ctrlKey) && k.key.toLowerCase() === 'b') { k.preventDefault(); fmt(elm, 's'); syncSizeUI(); }
     else if ((k.metaKey || k.ctrlKey) && ['i', 'u'].includes(k.key.toLowerCase())) k.preventDefault(); };
-  elm.onpaste = e => { e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData.getData('text/plain') || '').replace(/\s+/g, ' ')); syncSizeUI(); };
+  elm.onpaste = e => { e.preventDefault(); const lines = (e.clipboardData.getData('text/plain') || '').replace(/\r\n?/g, '\n').split('\n');
+    const sel = getSelection(), r = sel.rangeCount ? sel.getRangeAt(0) : ED.range;
+    if (!r || !elm.contains(r.commonAncestorContainer)) return;
+    const frag = document.createDocumentFragment(); let last;
+    lines.forEach((line, i) => { if (i) { last = document.createElement('br'); frag.appendChild(last); }
+      if (line) { last = document.createTextNode(line.replace(/[^\S\n]+/g, ' ')); frag.appendChild(last); } });
+    r.deleteContents(); r.insertNode(frag);
+    if (last) { r.setStartAfter(last); r.collapse(true); sel.removeAllRanges(); sel.addRange(r); ED.range = r.cloneRange(); } syncSizeUI(); };
 }
 /* labels inside charts and tables: a small field over the label */
 function editLabel(node) {
