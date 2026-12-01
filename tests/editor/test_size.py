@@ -230,7 +230,7 @@ async def run():
         assert "超出页面" in ovf, f"Expected '超出页面' on huge title, got {ovf!r}"
         await page.locator("#e-tb .e-ovf button", has_text="缩小到放得下").click()
         min_msg = await page.locator("#e-tb .e-ovf").inner_text()
-        assert "缩到最小仍放不下，请删减文字或用 Shift+Enter 换行" in min_msg, (
+        assert "缩小并换行后仍放不下，请删减文字" in min_msg, (
             f"Expected min-size overflow message, got {min_msg!r}"
         )
         await page.keyboard.press("Escape")

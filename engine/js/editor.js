@@ -434,6 +434,7 @@ function editText(elm, ev) {
     `<i class="e-div"></i><span class="e-note" title="Enter 完成，Shift+Enter 换行">⇧⏎ 换行</span><i class="e-div"></i><button data-f="num">插入数字</button>` +
     (lst ? `<i class="e-div"></i><button data-f="up" title="上移">↑</button><button data-f="down" title="下移">↓</button><button data-f="add" title="在下面加一段">＋</button><button data-f="dup" title="复制这一段">⧉</button><button data-f="del" title="删除这一段">✕</button>` : '') +
     `<div class="e-ovf"></div><div class="e-tbx"></div>`;
+  let ov_fail = false;  // set when 缩小到放得下 found no size/line break that fits
   const previewSize = k => { ED.size = clampSize(k); if (ED.size) elm.dataset.sz = String(ED.size); else delete elm.dataset.sz; applyElSize(elm, ED.size); };
   const syncSizeUI = () => {
     const bDec = $('[data-f="sz-"]', tb), bInc = $('[data-f="sz+"]', tb), bRst = $('[data-f="sz0"]', tb), sv = $('.e-szv', tb), ov = $('.e-ovf', tb);
@@ -443,8 +444,8 @@ function editText(elm, ev) {
     if (sv) sv.textContent = fmtSize(ED.size);
     if (ov) {
       if (isOverflowing(elm, cur)) {
-        ov.innerHTML = ED.size <= SIZE_MIN
-          ? `<span>缩到最小仍放不下，请删减文字或用 Shift+Enter 换行</span>`
+        ov.innerHTML = ov_fail || ED.size <= SIZE_MIN
+          ? `<span>缩小并换行后仍放不下，请删减文字</span>`
           : `<span>超出页面</span><button data-f="fit">缩小到放得下</button>`;
       } else ov.innerHTML = '';
     }
@@ -458,11 +459,12 @@ function editText(elm, ev) {
     if (f === 'sz+') { previewSize(ED.size + 1); syncSizeUI(); return; }
     if (f === 'sz0') { previewSize(0); syncSizeUI(); return; }
     if (f === 'fit') {
-      for (let k = ED.size - 1; k >= SIZE_MIN; k--) {
-        previewSize(k);
-        if (!isOverflowing(elm, cur)) { syncSizeUI(); return; }
-      }
-      previewSize(SIZE_MIN); syncSizeUI(); return;
+      // 1) smaller sizes; 2) if that is not enough, one line break near the middle (after ':' when close), then sizes again
+      const k0 = ED.size, tryDown = from => { for (let k = from; k >= SIZE_MIN; k--) { previewSize(k); if (!isOverflowing(elm, cur)) return true; } return false; };
+      if (tryDown(k0 - 1)) { syncSizeUI(); return; }
+      const undo = breakNearMiddle(elm);
+      if (undo) { if (tryDown(k0)) { toast('已在中间加了一个换行'); syncSizeUI(); return; } undo(); }
+      previewSize(k0); ov_fail = true; syncSizeUI(); return;
     }
     if (f === 'num') { const x = $('.e-tbx', tb); if (x.innerHTML) { x.innerHTML = ''; placeTB(elm.getBoundingClientRect()); return; } x.innerHTML = factPicker(); bindFactPicker(x, k => { insertFact(k); syncSizeUI(); }); $('.e-fpq', x).focus(); placeTB(elm.getBoundingClientRect()); return; }
     const [arr, k] = lst, s = LX.D.slides[ST.i]; let next = null, select = false;
@@ -487,6 +489,22 @@ function editText(elm, ev) {
       if (line) { last = document.createTextNode(line.replace(/[^\S\n]+/g, ' ')); frag.appendChild(last); } });
     r.deleteContents(); r.insertNode(frag);
     if (last) { r.setStartAfter(last); r.collapse(true); sel.removeAllRanges(); sel.addRange(r); ED.range = r.cloneRange(); } syncSizeUI(); };
+}
+/* insert one <br> at the space nearest the middle of the visible text (prefer right after ':' or '：' when it is close);
+   returns a function that undoes it, or null when there is no place to break */
+function breakNearMiddle(elm) {
+  const nodes = [], w = document.createTreeWalker(elm, NodeFilter.SHOW_TEXT); let n, total = 0;
+  while ((n = w.nextNode())) { if (n.parentElement.closest('[data-fact],.cite')) { total += n.textContent.length; continue; } nodes.push([n, total]); total += n.textContent.length; }
+  if (elm.querySelector('br') || /\n/.test(elm.innerText.trim())) return null;  // already on several lines
+  const cand = [];
+  for (const [node, off] of nodes) { const t = node.textContent;
+    for (let i = 0; i < t.length; i++) if (t[i] === ' ' || /[，：、；]/.test(t[i])) cand.push({node, i, pos: off + i, colon: /[:：]/.test(t[i - 1] || '') || t[i] === '：'}); }
+  const mid = total / 2, inner = cand.filter(c => c.pos > total * 0.2 && c.pos < total * 0.8); if (!inner.length) return null;
+  const best = inner.reduce((a, c) => (Math.abs(c.pos - mid) - (c.colon ? total * 0.25 : 0)) < (Math.abs(a.pos - mid) - (a.colon ? total * 0.25 : 0)) ? c : a);
+  const t = best.node.textContent, keep = t[best.i] !== ' ', before = t.slice(0, best.i + (keep ? 1 : 0)), after = t.slice(best.i + 1);
+  const br = document.createElement('br'), tail = document.createTextNode(after);
+  best.node.textContent = before; best.node.after(br, tail);
+  return () => { best.node.textContent = t; br.remove(); tail.remove(); };
 }
 /* labels inside charts and tables: a small field over the label */
 function editLabel(node) {
