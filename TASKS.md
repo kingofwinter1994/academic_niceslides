@@ -1,5 +1,12 @@
 # Tasks
 
+## Round 2 text track
+- [x] Keep text selected across formatting actions; move and label the accent picker.
+- [x] Keep bullet actions in editing, use a language-aware placeholder, and finish on Enter at the end.
+- [x] Cap click order at four and preview the changed step.
+- [x] Edit chart labels by lines; explain locked chart facts; keep toolbar controls on one row.
+- [x] Add editor cases for these changes and run available syntax checks.
+
 - [x] Add Playwright editor cases; record that Chrome exits with SIGABRT before baseline results.
 - [x] Fix isolated text and inspector code paths; browser confirmation remains pending.
 - [x] Document the open editor bugs and run build and syntax checks.

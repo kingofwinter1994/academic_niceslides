@@ -155,6 +155,7 @@ ${s.layout === 'paperfig' ? '<button class="e-fig">调整原图的裁切和放�
 ${identityPanel()}${layoutPanel(s)}${sizePanel(cur)}<details open><summary>风格</summary><label>整套风格<select class="e-style">${ORDER.map(k => `<option value="${k}"${k === ST.style ? ' selected' : ''}>${esc(LX.STY[k].cn)} · ${esc(LX.STY[k].en)}</option>`).join('')}</select></label>
 <label class="e-col">对照系列的颜色<input type="color" data-t="--a" value="${tk['--a'] || hex(cur, '--a')}"><i>${tk['--a'] ? '已自定义' : '风格默认'}</i></label>
 <label class="e-col">焦点系列的颜色<input type="color" data-t="--b" value="${tk['--b'] || hex(cur, '--b')}"><i>${tk['--b'] ? '已自定义' : '风格默认'}</i></label>
+<label class="e-col">强调色<input type="color" data-t="--e" value="${tk['--e'] || hex(cur, '--b')}"><i>${tk['--e'] ? '已自定义' : '风格默认'}</i></label>
 <button class="e-tokreset">颜色恢复为风格默认</button><p class="e-hint">颜色改动对全稿生效，对比度不够时下面的检查会报出来。</p></details>
 <details><summary>插入数字</summary><p class="e-hint">页面上的数字只能来自这张表。先点一下要改的文字，再点这里的一行。</p><input class="e-ff" placeholder="筛选，例如 rate 或 3.2"><div class="e-facts"></div></details>
 <details><summary>讲稿（这一页要说的话）</summary><textarea class="e-say" rows="5">${esc(s.say || '')}</textarea></details>
@@ -163,7 +164,9 @@ ${identityPanel()}${layoutPanel(s)}${sizePanel(cur)}<details open><summary>风�
   const insp = $('.e-insp');
   $$('.e-step', insp).forEach(r => { const p = r.dataset.p, hl = on => $$(`[data-sp="${p}"]`, cur).forEach(e => e.classList.toggle('e-hl', on));
     r.onmouseenter = () => hl(true); r.onmouseleave = () => hl(false);
-    r.onclick = e => { const d = +e.target.dataset.d; if (!d) return; const v = Math.max(0, Math.min(6, getAt(p) + d)); commit(() => { setAt(p, v); ED.prev = 99; }); }; });
+    r.onclick = e => { const d = +e.target.dataset.d; if (!d) return; const v = getAt(p) + d;
+      if (v > 4) return toast('一页最多 4 次点击');
+      commit(() => { setAt(p, Math.max(0, v)); ED.prev = Math.max(0, v); }); }; });
   $('.e-style', insp).onchange = e => { ST.style = e.target.value; commit(() => { LX.D.meta.style = ST.style; }); };
   $$('.e-col input', insp).forEach(i => i.onchange = () => commit(() => { (LX.D.meta.tokens ||= {})[i.dataset.t] = i.value; }));
   $('.e-tokreset', insp).onclick = () => commit(() => { delete LX.D.meta.tokens; });
@@ -232,8 +235,8 @@ function hideTB() { const t = $('#e-tb'); if (t) { t.style.display = 'none'; t.i
 function placeTB(r) { const tb = $('#e-tb'); tb.style.display = 'flex'; const w = tb.offsetWidth, h = tb.offsetHeight;
   let x = r.left + r.width / 2 - w / 2, y = r.top - h - 12; if (y < 56) y = r.bottom + 12; if (y + h > innerHeight - 50) y = Math.max(56, r.top + 8);
   tb.style.left = Math.max(236, Math.min(innerWidth - 356 - w, x)) + 'px'; tb.style.top = y + 'px'; }
-const swatch = (cur, k) => { const v = k === 's' ? '' : getComputedStyle(cur.querySelector('.deck') ? cur : cur).getPropertyValue(k === 'm' ? '--mute' : k === 'e' ? '--e' : (k === 'a' ? '--a' : '--b')).trim();
-  return v || getComputedStyle(cur).getPropertyValue('--ink').trim(); };
+const swatch = (cur, k) => { const css = getComputedStyle(cur), v = k === 's' ? '' : css.getPropertyValue(k === 'm' ? '--mute' : k === 'e' ? '--e' : (k === 'a' ? '--a' : '--b')).trim();
+  return v || css.getPropertyValue(k === 'e' ? '--b' : '--ink').trim(); };
 function hex(el, v) { const c = getComputedStyle(el).getPropertyValue(v).trim(); if (/^#[0-9a-f]{6}$/i.test(c)) return c;
   const m = c.match(/[\d.]+/g); return m ? '#' + m.slice(0, 3).map(x => (+x).toString(16).padStart(2, '0')).join('') : '#000000'; }
 function deckJSON() { const D = JSON.parse(JSON.stringify(LX.D)), used = [...new Set(JSON.stringify(D).match(/upload\/[\w.-]+/g) || [])];
@@ -278,8 +281,11 @@ function fmt(elm, kind) {
       if (!after.textContent) after.remove();
     }
   }
-  if (kind === 'clear') node.replaceWith(...node.childNodes);
-  sel.removeAllRanges(); const nr = document.createRange(); nr.selectNodeContents(elm); nr.collapse(false);
+  const nr = document.createRange();
+  if (kind === 'clear') { const first = node.firstChild, last = node.lastChild; node.replaceWith(...node.childNodes);
+    if (first && last) { nr.setStartBefore(first); nr.setEndAfter(last); } else nr.selectNodeContents(elm); }
+  else nr.selectNodeContents(node);
+  sel.removeAllRanges();
   sel.addRange(nr); ED.range = nr.cloneRange(); }
 function insertFact(k) {
   const elm = ED.editing; if (!elm) return; elm.focus(); const sel = getSelection(); sel.removeAllRanges(); let r = ED.range;
@@ -356,7 +362,7 @@ function editText(elm, ev) {
   if (!r || !elm.contains(r.startContainer)) { r = document.createRange(); r.selectNodeContents(elm); r.collapse(false); } sel.removeAllRanges(); sel.addRange(r); ED.range = r.cloneRange();
   const tb = $('#e-tb'); tb.className = 'txt';
   tb.innerHTML = KINDS.map(([k, n]) => `<button data-f="${k}" title="${n}" class="sw${k === 's' ? ' bold' : ''}"${k === 's' ? '' : ` style="--c:${swatch(cur, k)}"`}>${k === 's' ? 'B' : ''}</button>`).join('') +
-    `<label class="e-pick" title="改强调色（全稿）"><input type="color" value="${(LX.D.meta.tokens || {})['--e'] || '#7a3cff'}"></label><button data-f="clear" title="清除格式">清除</button>` +
+    `<button data-f="clear" title="清除格式">清除</button>` +
     `<i class="e-div"></i><button data-f="sz-" title="字号缩小一档（×0.92）">A−</button><button data-f="sz+" title="字号放大一档（×1.08）">A＋</button><button data-f="sz0" title="恢复风格默认字号">原大小</button><span class="e-szv"></span>` +
     `<i class="e-div"></i><span class="e-note" title="Enter 完成，Shift+Enter 换行">⇧⏎ 换行</span><i class="e-div"></i><button data-f="num">插入数字</button>` +
     (lst ? `<i class="e-div"></i><button data-f="up" title="上移">↑</button><button data-f="down" title="下移">↓</button><button data-f="add" title="在下面加一段">＋</button><button data-f="dup" title="复制这一段">⧉</button><button data-f="del" title="删除这一段">✕</button>` : '') +
@@ -379,7 +385,6 @@ function editText(elm, ev) {
   };
   syncSizeUI();
   tb.onmousedown = e => { if (!e.target.closest('input')) e.preventDefault(); };
-  $('.e-pick input', tb).onchange = e => { const v = e.target.value; finishText(true, () => { (LX.D.meta.tokens ||= {})['--e'] = v; }); };
   tb.onclick = e => { const b = e.target.closest('[data-f]'); if (!b || b.disabled) return; const f = b.dataset.f;
     if (KINDS.some(([k]) => k === f) || f === 'clear') { fmt(elm, f); syncSizeUI(); return; }
     if (f === 'sz-') { previewSize(ED.size - 1); syncSizeUI(); return; }
@@ -393,11 +398,15 @@ function editText(elm, ev) {
       previewSize(SIZE_MIN); syncSizeUI(); return;
     }
     if (f === 'num') { const x = $('.e-tbx', tb); if (x.innerHTML) { x.innerHTML = ''; placeTB(elm.getBoundingClientRect()); return; } x.innerHTML = factPicker(); bindFactPicker(x, k => { insertFact(k); syncSizeUI(); }); $('.e-fpq', x).focus(); placeTB(elm.getBoundingClientRect()); return; }
-    const [arr, k] = lst, s = LX.D.slides[ST.i];
+    const [arr, k] = lst, s = LX.D.slides[ST.i]; let next = null, select = false;
     finishText(true, () => { const A = s[arr];
-      if (f === 'up' && k > 0) [A[k - 1], A[k]] = [A[k], A[k - 1]]; else if (f === 'down' && k < A.length - 1) [A[k + 1], A[k]] = [A[k], A[k + 1]];
-      else if (f === 'dup') A.splice(k + 1, 0, JSON.parse(JSON.stringify(A[k]))); else if (f === 'add') A.splice(k + 1, 0, {t: 'New paragraph: write a complete sentence here.', at: (A[k] && A[k].at) || 0});
-      else if (f === 'del') { if (A.length > 1 || arr === 'notes') A.splice(k, 1); else toast('至少保留一项'); } ED.prev = 99; }); };
+      if (f === 'up' && k > 0) { [A[k - 1], A[k]] = [A[k], A[k - 1]]; next = k - 1; }
+      else if (f === 'down' && k < A.length - 1) { [A[k + 1], A[k]] = [A[k], A[k + 1]]; next = k + 1; }
+      else if (f === 'dup') { A.splice(k + 1, 0, JSON.parse(JSON.stringify(A[k]))); next = k + 1; select = true; }
+      else if (f === 'add') { A.splice(k + 1, 0, {t: cur.lang === 'zh' ? '在这里写一句完整的话。' : 'New paragraph: write a complete sentence here.', at: (A[k] && A[k].at) || 0}); next = k + 1; select = true; }
+      else if (f === 'del') { if (A.length > 1 || arr === 'notes') A.splice(k, 1); else toast('至少保留一项'); } ED.prev = 99; });
+    if (next != null) { const n = $(`#stage .slide.cur [data-path="${arr}.${next}"]`);
+      if (n) { editText(n); if (select) { const r = document.createRange(), sel = getSelection(); r.selectNodeContents(n); sel.removeAllRanges(); sel.addRange(r); ED.range = r.cloneRange(); } } } };
   elm.oninput = () => syncSizeUI();
   elm.onkeydown = k => { if (k.isComposing || k.keyCode === 229) return;  // IME (pinyin etc.) uses Enter to confirm a word
     if (k.key === 'Enter' && k.shiftKey) { k.preventDefault(); document.execCommand('insertLineBreak'); syncSizeUI(); } else if (k.key === 'Enter') { k.preventDefault(); finishText(true); } else if (k.key === 'Escape') finishText(false);
@@ -415,11 +424,11 @@ function editText(elm, ev) {
 /* labels inside charts and tables: a small field over the label */
 function editLabel(node) {
   const p = node.dataset.lpath, s = LX.D.slides[ST.i], v = getP(s, p), arr = Array.isArray(v), tb = $('#e-tb'); hideTB(); node.classList.add('e-sel');
-  tb.className = 'lbl'; tb.innerHTML = `<input class="e-lin" value="${esc(arr ? v.join(' / ') : v)}"><button data-f="ok" class="pri">好</button><button data-f="num">插入数字</button>
-<p class="e-hint">${arr ? '用 “ / ” 分行。' : ''}数字只能从“插入数字”里选，会写成 {名字}。</p><div class="e-tbx"></div>`;
+  tb.className = 'lbl'; tb.innerHTML = `<textarea class="e-lin" rows="3">${esc(arr ? v.join('\n') : v)}</textarea><button data-f="ok" class="pri">好</button><button data-f="num">插入数字</button>
+<p class="e-hint">每行是一行标签。数字只能从“插入数字”里选。</p><div class="e-tbx"></div>`;
   placeTB(node.getBoundingClientRect()); const inp = $('.e-lin', tb); inp.focus(); inp.select();
-  const done = () => { const t = inp.value.trim(); if (!t) return hideTB(); commit(() => setP(s, p, arr ? t.split(/\s*\/\s*/) : t)); };
-  inp.onkeydown = e => { if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Enter') done(); if (e.key === 'Escape') hideTB(); };
+  const done = () => { const t = inp.value.replace(/\r\n?/g, '\n').trim(); if (!t) return hideTB(); commit(() => setP(s, p, arr ? t.split('\n') : t)); };
+  inp.onkeydown = e => { if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); done(); } if (e.key === 'Escape') hideTB(); };
   tb.onclick = e => { const f = (e.target.closest('[data-f]') || {}).dataset?.f; if (f === 'ok') done();
     if (f === 'num') { const x = $('.e-tbx', tb); x.innerHTML = factPicker(); bindFactPicker(x, k => { inp.setRangeText(`{${k}}`, inp.selectionStart, inp.selectionEnd, 'end'); inp.focus(); }); placeTB(node.getBoundingClientRect()); } };
   tb.onmousedown = null;
@@ -477,9 +486,16 @@ function gutter(cur, s) { const g = $('#e-gut'); g.style.display = 'none'; if (!
     g.onpointerup = () => { g.onpointermove = null; g.classList.remove('drag'); if (k !== ((s.lay && s.lay.split) || 8)) commit(() => { s.lay = {...(s.lay || {}), split: k}; }); }; }; }
 function bindStage(cur, s) {
   $$('[data-path]', cur).forEach(elm => elm.onclick = e => { e.stopPropagation(); if (ED.editing !== elm) editText(elm, e); });
-  $$('[data-lpath]', cur).forEach(n => n.onclick = e => { e.stopPropagation(); editLabel(n); });
+  $$('[data-lpath]', cur).forEach(n => n.onclick = e => { e.stopPropagation();
+    if (e.target.closest('svg.chart [data-fact]')) return toast('图表里的数字来自 facts.json，不能在这里改');
+    editLabel(n); });
   $$('[data-asset]', cur).forEach(n => n.onclick = e => { e.stopPropagation(); assetTB(n); });
-  const ch = $('figure svg.chart', cur) || $('.anchor', cur); if (ch && layOK(s)) ch.onclick = e => { if (e.target.closest('[data-lpath],[data-asset]')) return; e.stopPropagation(); layoutTB(ch, s); };
+  const ch = $('figure svg.chart', cur) || $('.anchor', cur); if (ch) ch.onclick = e => {
+    if (e.target.closest('[data-lpath],[data-asset]')) return;
+    e.stopPropagation();
+    if (ch.matches('svg.chart') && e.target.closest('[data-fact]')) return toast('图表里的数字来自 facts.json，不能在这里改');
+    if (layOK(s)) layoutTB(ch, s);
+  };
   cur.onclick = e => { if (!e.target.closest('[data-path],[data-lpath],[data-asset]')) hideTB(); };
   requestAnimationFrame(() => gutter(cur, s));
 }

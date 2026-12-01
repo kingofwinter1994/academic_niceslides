@@ -206,7 +206,7 @@ async def labels(page):
             before = await js(page, '(p) => getP(LX.D.slides[ST.i],p)', path)
             await js(page, '''(p) => document.querySelector('#stage .slide.cur [data-lpath="'+p+'"]')
               .dispatchEvent(new MouseEvent('click', {bubbles:true}))''', path)
-            value = 'New / second' if isinstance(before, list) else 'New label'
+            value = 'New\nsecond' if isinstance(before, list) else 'New label'
             await page.locator('#e-tb .e-lin').fill(value)
             await page.locator('#e-tb [data-f="ok"]').click()
             actual = await js(page, '(p) => getP(LX.D.slides[ST.i],p)', path)
@@ -215,7 +215,7 @@ async def labels(page):
     array_path = 'chart.bars.0.label'
     await js(page, '''(p) => document.querySelector('#stage .slide.cur [data-lpath="'+p+'"]')
       .dispatchEvent(new MouseEvent('click', {bubbles:true}))''', array_path)
-    await page.locator('#e-tb .e-lin').fill('first / second')
+    await page.locator('#e-tb .e-lin').fill('first\nsecond')
     await page.locator('#e-tb [data-f="ok"]').click()
     assert await js(page, '(p) => getP(LX.D.slides[ST.i],p)', array_path) == ['first', 'second']
 
@@ -324,6 +324,92 @@ async def partial_format(page):
         await page.locator('#e-tb [data-f="s"]').click()
         await finish(page)
         assert await js(page, '() => LX.D.slides[0].title') == expected
+
+
+@case('16 formatting keeps selection and accent is visible in style panel')
+async def formatting_followup(page):
+    await seed(page, 0, 'title', 'first word last')
+    await edit_path(page, 'title')
+    await js(page, '''() => { const n=ED.editing.firstChild,r=document.createRange();r.setStart(n,6);r.setEnd(n,10);
+      const s=getSelection();s.removeAllRanges();s.addRange(r); }''')
+    await page.locator('#e-tb [data-f="s"]').click()
+    assert await js(page, '() => getSelection().toString()') == 'word'
+    await page.locator('#e-tb [data-f="e"]').click()
+    assert await js(page, '() => getSelection().toString()') == 'word'
+    assert await js(page, '() => getComputedStyle(document.querySelector("#e-tb [data-f=e]")).backgroundColor') != 'rgba(0, 0, 0, 0)'
+    assert await page.locator('#e-tb .e-pick').count() == 0
+    assert await page.locator('.e-insp label.e-col:has-text("强调色") input[data-t="--e"]').count() == 1
+    await finish(page)
+    assert await js(page, '() => LX.D.slides[0].title') == 'first [e|word] last'
+
+
+@case('17 list actions keep focus and Enter finishes at item end')
+async def list_focus(page):
+    for i, key in [(1, 'steps'), (2, 'notes'), (6, 'points')]:
+        await slide(page, i)
+        await edit_path(page, f'{key}.0')
+        await page.locator('#e-tb [data-f="add"]').click()
+        assert await js(page, '() => ED.editing?.dataset.path') == f'{key}.1'
+        assert await js(page, '() => getSelection().toString()') == 'New paragraph: write a complete sentence here.'
+        await page.locator('#e-tb [data-f="up"]').click()
+        assert await js(page, '() => ED.editing?.dataset.path') == f'{key}.0'
+        await page.locator('#e-tb [data-f="down"]').click()
+        assert await js(page, '() => ED.editing?.dataset.path') == f'{key}.1'
+        await page.locator('#e-tb [data-f="dup"]').click()
+        assert await js(page, '() => ED.editing?.dataset.path') == f'{key}.2'
+        assert await js(page, '() => getSelection().toString()') == 'New paragraph: write a complete sentence here.'
+        await js(page, '''() => { const r=document.createRange(),s=getSelection();r.selectNodeContents(ED.editing);
+          r.collapse(false);s.removeAllRanges();s.addRange(r); }''')
+        await finish(page)
+        assert await js(page, '() => ED.editing === null')
+    await seed(page, 1, 'title', '中文标题')
+    await edit_path(page, 'steps.0')
+    await page.locator('#e-tb [data-f="add"]').click()
+    assert await js(page, '() => getText("steps.1")') == '在这里写一句完整的话。'
+    assert await js(page, '() => getSelection().toString()') == '在这里写一句完整的话。'
+
+
+@case('18 click order caps at four and previews the changed step')
+async def step_cap(page):
+    await slide(page, 2)
+    p = await page.locator('.e-step').first.get_attribute('data-p')
+    old = await js(page, '(p) => getAt(p)', p)
+    await page.locator(f'.e-step[data-p="{p}"] [data-d="1"]').click()
+    assert await js(page, '() => ED.prev') == old + 1
+    await js(page, '(p) => { setAt(p, 4); redraw(); }', p)
+    await page.locator(f'.e-step[data-p="{p}"] [data-d="1"]').click()
+    assert await js(page, '(p) => getAt(p)', p) == 4
+    assert await page.locator('.lx-toast').last.inner_text() == '一页最多 4 次点击'
+
+
+@case('19 chart label lines and locked chart facts')
+async def chart_lines_and_facts(page):
+    await slide(page, 2)
+    path = 'chart.bars.0.label'
+    await js(page, '''(p) => document.querySelector('#stage .slide.cur [data-lpath="'+p+'"]').click()''', path)
+    assert await page.locator('#e-tb textarea.e-lin').count() == 1
+    await page.locator('#e-tb textarea.e-lin').fill('first / slash\nsecond')
+    await page.locator('#e-tb [data-f="ok"]').click()
+    assert await js(page, '(p) => getP(LX.D.slides[ST.i],p)', path) == ['first / slash', 'second']
+    string_path = 'chart.sig.text'
+    await js(page, '''(p) => document.querySelector('#stage .slide.cur [data-lpath="'+p+'"]').click()''', string_path)
+    await page.locator('#e-tb textarea.e-lin').fill('first\nsecond')
+    await page.locator('#e-tb [data-f="ok"]').click()
+    assert await js(page, '(p) => getP(LX.D.slides[ST.i],p)', string_path) == 'first\nsecond'
+    fact = page.locator('#stage .slide.cur svg.chart [data-fact]').first
+    assert await fact.count() == 1
+    await fact.click()
+    assert await page.locator('.lx-toast').last.inner_text() == '图表里的数字来自 facts.json，不能在这里改'
+    assert await page.locator('#e-tb').evaluate('(e) => e.style.display') == 'none'
+
+
+@case('20 text toolbar stays on one row at desktop width')
+async def text_toolbar_row(page):
+    await slide(page, 1)
+    await edit_path(page, 'steps.0')
+    rows = await js(page, '''() => [...document.querySelectorAll('#e-tb > :not(.e-ovf):not(.e-tbx)')]
+      .filter(e=>e.getBoundingClientRect().width).map(e=>{ const r=e.getBoundingClientRect();return r.top+r.height/2; })''')
+    assert max(rows) - min(rows) <= 2, rows
 
 
 @case('13 no page or console errors')

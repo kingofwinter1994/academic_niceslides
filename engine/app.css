@@ -88,6 +88,7 @@ body.sources #lx-src{display:block}
 .edit #stage figure svg.chart{cursor:pointer}
 .edit #stage .e-sel{outline:3px solid #2F6FEB!important;outline-offset:5px}svg .e-sel{fill:#2F6FEB!important}
 #e-tb{position:fixed;z-index:30;display:none;flex-wrap:wrap;align-items:center;gap:5px;max-width:640px;padding:7px 8px;background:#fff;border:1px solid #B9B7B1;border-radius:9px;box-shadow:0 6px 24px rgba(0,0,0,.18);font:13px/1.4 var(--ui);color:#1c1c1e}
+#e-tb.txt{max-width:min(1000px,calc(100vw - 600px))}#e-tb.txt>:not(.e-ovf):not(.e-tbx){flex-shrink:0}
 #e-tb button{padding:4px 9px}#e-tb button:disabled{opacity:.4;cursor:default}#e-tb b{font-weight:650;margin-right:4px}
 #e-tb .e-szv{font-size:12px;font-weight:650;color:#555;min-width:0}#e-tb .e-szv:empty{display:none}
 #e-tb .e-ovf{flex-basis:100%;display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:6px;background:#F8DCD8;color:#9B1C12;font-size:12.5px;font-weight:600}
@@ -95,11 +96,11 @@ body.sources #lx-src{display:block}
 #e-tb .e-ovf button{margin-left:auto;border-color:#9B1C12;color:#9B1C12;font-weight:600;padding:2px 8px}
 #e-tb .sw{width:28px;height:28px;padding:0;border-radius:50%;background:var(--c);border:2px solid #fff;box-shadow:0 0 0 1px #9a9892}
 #e-tb .sw.bold{background:#fff;font-weight:800;font-size:15px;border-radius:6px;box-shadow:none;border:1px solid #B9B7B1}
-#e-tb .e-pick{width:16px;height:28px;overflow:hidden;position:relative;margin-left:-4px}#e-tb .e-pick input{position:absolute;inset:-6px -12px;width:40px;height:40px;cursor:pointer;border:0}
 #e-tb .e-div{width:1px;height:22px;background:#D5D3CD;margin:0 2px}
 #e-tb .e-hint{flex-basis:100%;margin:2px 0 0}#e-tb .e-note{color:#6b6a66}
 #e-tb .e-tbx{flex-basis:100%}#e-tb .e-tbx:empty{display:none}
 #e-tb .e-lin{flex:1;min-width:280px;font:inherit;font-size:15px;padding:6px 8px;border:1px solid #2F6FEB;border-radius:6px}
+#e-tb textarea.e-lin{width:300px;min-height:72px;resize:vertical}
 #e-tb .e-tpx input{width:64px;font:inherit;padding:3px 5px;border:1px solid #B9B7B1;border-radius:5px}
 .e-fp{display:flex;flex-direction:column;gap:5px;margin-top:4px}.e-fpq{font:inherit;padding:5px 8px;border:1px solid #B9B7B1;border-radius:6px}
 .e-fpl{max-height:220px;overflow:auto;display:flex;flex-direction:column;gap:3px}.e-fpl button{display:grid;grid-template-columns:72px 1fr;gap:8px;text-align:left;padding:4px 8px!important}.e-fpl span{color:#6b6a66;font-size:12px}
