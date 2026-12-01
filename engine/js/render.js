@@ -3,10 +3,13 @@ const LX = {D: null, F: null, IMG: null, STY: null, missing: new Set()};
 const M = '−';
 const SLOTS = {fig: [1109, 600], coef: [1680, 250], paperfig: [1109, 620], glyph_title: [520, 430], glyph_flow: [480, 400], glyph_close: [330, 280]};
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const txt = x => x == null ? '' : typeof x === 'string' ? x : (x.t || '');
+const sz = x => x && typeof x === 'object' && typeof x.size === 'number' ? Math.max(-4, Math.min(3, Math.round(x.size))) : 0;
+const sizeScale = k => k > 0 ? Math.pow(1.08, k) : k < 0 ? Math.pow(0.92, -k) : 1;
 const step = at => at ? ` data-step="${at}"` : '';
 const sp = p => ` data-sp="${p}"`;
-const ed = p => ` data-path="${p}"`;
-const it = x => typeof x === 'string' ? [x, 0] : [x.t, x.at || 0];
+const ed = (p, x) => { const k = sz(x); return ` data-path="${p}"${k ? ` data-sz="${k}"` : ''}`; };
+const it = x => x == null ? ['', 0] : typeof x === 'string' ? [x, 0] : [x.t || '', x.at || 0];
 const V = k => { const f = LX.F[k]; if (!f) { LX.missing.add(k); return 0; } return f.value; };
 function fact(k, tag) {
   const f = LX.F[k];
@@ -14,8 +17,9 @@ function fact(k, tag) {
   return `<${tag} data-fact="${k}"${tag === 'span' ? ` title="${esc(f.how)}"` : ''}>${esc(f.text).replace(/-/g, M)}</${tag}>`;
 }
 function rich(s) {
-  return esc(s).replace(/\{(\w+)\}/g, (_, k) => fact(k, 'span'))
-    .replace(/\[s\|([^\]]+)\]/g, '<strong class="k s">$1</strong>').replace(/\[([abem])\|([^\]]+)\]/g, '<span class="k $1">$2</span>').replace(/\[c\|([^\]]+)\]/g, '<span class="cite">$1</span>');
+  return esc(txt(s)).replace(/\{(\w+)\}/g, (_, k) => fact(k, 'span'))
+    .replace(/\[s\|([^\]]+)\]/g, '<strong class="k s">$1</strong>').replace(/\[([abem])\|([^\]]+)\]/g, '<span class="k $1">$2</span>').replace(/\[c\|([^\]]+)\]/g, '<span class="cite">$1</span>')
+    .replace(/\n/g, '<br>');
 }
 const tx = s => esc(s).replace(/\{(\w+)\}/g, (_, k) => fact(k, 'tspan'));
 const T = (x, y, s, cls = '', anchor = 'start', raw = false, lp = '') => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" class="${cls}" text-anchor="${anchor}"${lp ? ` data-lpath="${lp}"` : ''}>${raw ? s : esc(s)}</text>`;
@@ -186,30 +190,30 @@ function anchor(st, slot) {
 function logos(st, n) {
   return (LX.D.meta.logos || []).slice(0, n).map((l, k) => { const im = LX.IMG[st.ground === 'dark' && l.dark ? l.dark : l.file]; return im ? `<img class="logo" data-asset="logo.${k}" src="${im.uri}" alt="${esc(l.alt || '')}">` : ''; }).join('');
 }
-const el = (tag, x, path, cls) => { const [t, at] = it(x); return `<${tag}${step(at)}${sp(path)}${ed(path)}${cls ? ` class="${cls}"` : ''}>${rich(t)}</${tag}>`; };
-const li = (x, path) => { const [t, at] = it(x); return `<li${step(at)}${sp(path)}><span${ed(path)}>${rich(t)}</span></li>`; };
+const el = (tag, x, path, cls) => { const [t, at] = it(x); return `<${tag}${step(at)}${sp(path)}${ed(path, x)}${cls ? ` class="${cls}"` : ''}>${rich(t)}</${tag}>`; };
+const li = (x, path) => { const [t, at] = it(x); return `<li${step(at)}${sp(path)}><span${ed(path, x)}>${rich(t)}</span></li>`; };
 function slide(s, i, n, st) {
   const Lr = s.layout, meta = LX.D.meta, say = s.say ? ` data-say="${esc(s.say)}"` : '';
   if (Lr === 'title') { const lg = logos(st);
-    return `<section lang="${/[\u3400-\u9fff]/.test(JSON.stringify(s)) ? 'zh' : 'en'}" class="slide L-title" data-i="${i}" data-id="${esc(s.id)}" data-steps="0"${say}><div class="art">${anchor(st, 'glyph_title')}</div><div class="words"><h1${ed('title')}>${rich(s.title)}</h1>` +
-      `<p class="sub"${ed('sub')}>${rich(s.sub || '')}</p><p class="by"${ed('by')}>${rich(s.by || '')}</p>${lg ? `<div class="logos">${lg}</div>` : ''}</div>${fingerprint(1)}</section>`; }
+    return `<section lang="${/[\u3400-\u9fff]/.test(JSON.stringify(s)) ? 'zh' : 'en'}" class="slide L-title" data-i="${i}" data-id="${esc(s.id)}" data-steps="0"${say}><div class="art">${anchor(st, 'glyph_title')}</div><div class="words"><h1${ed('title', s.title)}>${rich(s.title)}</h1>` +
+      `<p class="sub"${ed('sub', s.sub)}>${rich(s.sub || '')}</p><p class="by"${ed('by', s.by)}>${rich(s.by || '')}</p>${lg ? `<div class="logos">${lg}</div>` : ''}</div>${fingerprint(1)}</section>`; }
   const secs = meta.sections || [], nav = `<nav class="secnav">${secs.map((x, k) => `<span class="${k === s.section ? 'cur' : k < s.section ? 'done' : ''}">${esc(x)}</span>`).join('')}</nav>`;
-  const head = `<header>${nav}<h2${ed('title')}>${rich(s.title)}</h2></header>`; let main = '';
+  const head = `<header>${nav}<h2${ed('title', s.title)}>${rich(s.title)}</h2></header>`; let main = '';
   const notes = () => `<div class="notes">${(s.notes || []).map((p, k) => el('p', p, `notes.${k}`)).join('')}`;
   const LY = lay(s, st);
   if (Lr === 'fig') { const c = s.chart, [w0, h] = st.slots[c.kind === 'coef' ? 'coef' : 'fig'], w = cols(w0, LY.k);
-    main = `<figure>${CH[c.kind](c, w, h, 'chart')}<figcaption${ed('caption')}>${rich(s.caption || '')}</figcaption></figure>${notes()}</div>`; }
+    main = `<figure>${CH[c.kind](c, w, h, 'chart')}<figcaption${ed('caption', s.caption)}>${rich(s.caption || '')}</figcaption></figure>${notes()}</div>`; }
   else if (Lr === 'flow') { const hasAnc = !s.full && !!meta.anchor;   // no anchor (or "full": true): the steps take all 12 columns
     main = (hasAnc ? `<div class="anchor">${anchor(st, 'glyph_flow')}</div>` : '') + `<div class="right${hasAnc ? '' : ' full'}"><ol>${s.steps.map((p, k) => li(p, `steps.${k}`)).join('')}</ol>${s.note ? el('p', s.note, 'note', 'note') : ''}</div>`; }
-  else if (Lr === 'models') { const [w, h0] = st.slots.coef, h = s.chart.h || h0; main = `<figure>${CH.coef(s.chart, w, h, 'chart')}</figure>${table(s.table, 'table', w)}<p class="caption"${ed('caption')}>${rich(s.caption || '')}</p>`; }
+  else if (Lr === 'models') { const [w, h0] = st.slots.coef, h = s.chart.h || h0; main = `<figure>${CH.coef(s.chart, w, h, 'chart')}</figure>${table(s.table, 'table', w)}<p class="caption"${ed('caption', s.caption)}>${rich(s.caption || '')}</p>`; }
   else if (Lr === 'paperfig') { const wide = !!s.wide && !st.fixed_layout, nn = (s.notes || []).length;   // wide: figure across the page, notes under it (two columns if more than one)
-    main = `<figure>${paperfig(s.figure, st, LY.k, wide)}</figure>${notes().replace('class="notes"', `class="notes${nn > 1 && wide ? ' two' : ''}"`)}<p class="caption"><span${ed('caption')}>${rich(s.caption || '')}</span> <span class="credit">Source: ${esc(s.figure.source || '')}.</span></p></div>`; }
+    main = `<figure>${paperfig(s.figure, st, LY.k, wide)}</figure>${notes().replace('class="notes"', `class="notes${nn > 1 && wide ? ' two' : ''}"`)}<p class="caption"><span${ed('caption', s.caption)}>${rich(s.caption || '')}</span> <span class="credit">Source: ${esc(s.figure.source || '')}.</span></p></div>`; }
   else if (Lr === 'close') { const qr = meta.link && LX.IMG.__qr, hasAnc = !s.full && !!meta.anchor;
-    main = `<ol${hasAnc ? '' : ' class="full"'}>${s.points.map((p, k) => li(p, `points.${k}`)).join('')}</ol>` + (hasAnc ? `<div class="anchor">${anchor(st, 'glyph_close')}</div>` : '') + `<div class="foot"><p class="refs"${ed('refs')}>${rich(s.refs || '')}</p>` +
+    main = `<ol${hasAnc ? '' : ' class="full"'}>${s.points.map((p, k) => li(p, `points.${k}`)).join('')}</ol>` + (hasAnc ? `<div class="anchor">${anchor(st, 'glyph_close')}</div>` : '') + `<div class="foot"><p class="refs"${ed('refs', s.refs)}>${rich(s.refs || '')}</p>` +
       (qr ? `<div class="qrbox"><p class="qrnote">${esc(meta.link_note || 'Scan the code to open the paper.')}</p><img class="qr" src="${qr.uri}" alt="QR code: ${esc(meta.link)}"></div>` : '') + '</div>'; }
   else main = `<p>Unknown layout ${esc(Lr)}</p>`;
   const stations = Array.from({length: n}, (_, k) => `<b class="${k < i ? 'done' : k === i ? 'cur' : ''}"></b>`).join('');
-  const foot = `<footer><span class="who">${logos(st, 1)}<span class="short"${ed('@meta.short')}>${esc(meta.short || '')}</span></span><span class="citeline">${esc(meta.cite || meta.short || '')}</span>${meta.author || meta.email ? `<span class="byline">${meta.author ? `<span${ed('@meta.author')}>${esc(meta.author)}</span>` : ''}${meta.author && meta.email ? '<span class="sep">\u00a0·\u00a0</span>' : ''}${meta.email ? `<span${ed('@meta.email')}>${esc(meta.email)}</span>` : ''}</span>` : ''}<span class="sec">${esc(secs[s.section] || '')}</span><span class="pg">${i + 1} / ${n}</span></footer><i class="prog" style="--p:${((i + 1) / n).toFixed(4)};--n:${n}">${stations}</i>`;
+  const foot = `<footer><span class="who">${logos(st, 1)}<span class="short"${ed('@meta.short', meta.short)}>${esc(txt(meta.short))}</span></span><span class="citeline">${esc(txt(meta.cite || meta.short))}</span>${txt(meta.author) || txt(meta.email) ? `<span class="byline">${txt(meta.author) ? `<span${ed('@meta.author', meta.author)}>${esc(txt(meta.author))}</span>` : ''}${txt(meta.author) && txt(meta.email) ? '<span class="sep">\u00a0·\u00a0</span>' : ''}${txt(meta.email) ? `<span${ed('@meta.email', meta.email)}>${esc(txt(meta.email))}</span>` : ''}</span>` : ''}<span class="sec">${esc(secs[s.section] || '')}</span><span class="pg">${i + 1} / ${n}</span></footer><i class="prog" style="--p:${((i + 1) / n).toFixed(4)};--n:${n}">${stations}</i>`;
   const body = `${head}<div class="main">${main}</div>${foot}${fingerprint((i + 1) / n)}`;
   const steps = Math.max(0, ...[...body.matchAll(/data-(?:step|zoom)="(\d+)"/g)].map(m => +m[1]));
   return `<section lang="${/[\u3400-\u9fff]/.test(JSON.stringify(s)) ? 'zh' : 'en'}" class="slide L-${Lr}${s.wide && !st.fixed_layout ? ' wide' : ''}${LY.cls || ''}" data-i="${i}" data-sec="${s.section ?? ''}" data-id="${esc(s.id)}" data-steps="${steps}"${say}${LY.attr}>${body}</section>`;
@@ -219,8 +223,20 @@ function deckHTML(slug) {
   const tok = Object.entries(LX.D.meta.tokens || {}).map(([k, v]) => `${k}:${v}`).join(';');
   return `<div class="deck s-${slug}" data-style="${slug}" style="${esc(tok)}">${patternSheet(slug)}${LX.D.slides.map((s, i) => slide(s, i, n, st)).join('')}</div>`;
 }
+/* per-text size scaling: multiplies the style's own computed font-size without touching unscaled elements */
+function applyElSize(el, k) {
+  el.style.fontSize = '';
+  if (!k) return;
+  const base = parseFloat(getComputedStyle(el).fontSize);
+  if (base > 0) el.style.fontSize = (base * sizeScale(k)).toFixed(2) + 'px';
+}
+function applySizes(root) {
+  if (!root) return;
+  root.querySelectorAll('[data-sz]').forEach(el => applyElSize(el, +el.dataset.sz));
+}
 function applyStep(sl, at) {
   sl.dataset.at = at;
   sl.querySelectorAll('[data-step]').forEach(e => e.classList.toggle('off', +e.dataset.step > at));
   sl.querySelectorAll('[data-zoom]').forEach(e => e.classList.toggle('zoomed', at >= +e.dataset.zoom));
+  applySizes(sl);
 }
