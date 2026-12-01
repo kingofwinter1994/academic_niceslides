@@ -5,6 +5,10 @@
   padding:76px 120px 36px;font-family:var(--face);font-size:var(--t-body);line-height:1.36;
   color:var(--ink);background:var(--paper);font-variant-numeric:lining-nums;font-kerning:normal;
   -webkit-font-smoothing:antialiased;text-rendering:geometricPrecision}
+/* Chinese slides (lang set per slide by render.js): looser leading, automatic CJK–Latin spacing, no faux italics */
+.slide:lang(zh){line-height:1.46;text-autospace:normal}
+.slide:lang(zh) h2{line-height:1.24}
+.slide:lang(zh) figcaption,.slide:lang(zh) .caption,.slide:lang(zh) .note,.slide:lang(zh) .sub{font-style:normal!important}
 .slide *{box-sizing:border-box}
 .slide table{font-variant-numeric:tabular-nums lining-nums}
 .slide p,.slide ol,.slide h1,.slide h2,.slide figure{margin:0;padding:0}
@@ -36,6 +40,12 @@
 .L-paperfig .notes{grid-column:9/13;display:flex;flex-direction:column;gap:30px;padding-top:6px}
 .L-paperfig .notes .caption{margin-top:auto}
 .L-paperfig .main{align-content:stretch}
+/* wide paper figure: the figure spans all 12 columns, the notes sit under it */
+.slide.L-paperfig.wide .main{align-content:start;row-gap:18px;padding-top:20px}
+.slide.L-paperfig.wide figure{grid-column:1/-1;grid-row:1}
+.slide.L-paperfig.wide .notes{grid-column:1/-1;grid-row:2;padding-top:16px;border-top:1px solid var(--grid);gap:10px}
+.slide.L-paperfig.wide .notes.two{display:grid;grid-template-columns:1fr 1fr;column-gap:56px;row-gap:8px;align-items:start}
+.slide.L-paperfig.wide .notes.two .caption{grid-column:1/-1;margin-top:2px}
 .chart .under{display:none}
 .chart .siglab{font-size:30px;font-weight:var(--w-strong)}
 .slide .k{font-weight:inherit}
@@ -51,23 +61,25 @@
 .chart .serlab{font-size:30px;font-weight:var(--w-strong)}
 .chart .rowlab{font-size:30px}
 .chart .dimlab{font-size:30px}
-.chart .val.a,.chart .serlab.a{fill:var(--a-text,var(--a))}
+.chart .val.a,.chart .serlab.a,.chart .rowlab.a{fill:var(--a-text,var(--a))}
 .chart .val.b,.chart .serlab.b,.chart .rowlab.b{fill:var(--b-text,var(--b))}
-.chart .rowlab.b{font-weight:var(--w-strong)}
-.chart line{stroke:var(--ink);stroke-width:2;fill:none}
+.chart .val.e,.chart .serlab.e,.chart .rowlab.e{fill:var(--e,var(--ink))}
+.chart .val.m,.chart .serlab.m,.chart .rowlab.m{fill:var(--mute)}
+.chart .rowlab.b,.chart .rowlab.a,.chart .rowlab.e{font-weight:var(--w-strong)}
+.chart line,.chart polyline{stroke:var(--ink);stroke-width:2;fill:none}
 .chart .grid{stroke:var(--grid);stroke-width:1.5}
 .chart .axis{stroke:var(--ink);stroke-width:2.5}
 .chart .zero{stroke:var(--ink);stroke-width:2.5}
 .chart .guide{stroke:var(--mute);stroke-width:2;stroke-dasharray:3 9;stroke-linecap:round}
 .chart .dim{stroke:var(--ink);stroke-width:2.5}
-.chart .bar.a{fill:var(--a)}.chart .bar.b{fill:var(--b)}
+.chart .bar.a{fill:var(--a)}.chart .bar.b{fill:var(--b)}.chart .bar.e{fill:var(--e,var(--a))}.chart .bar.n,.chart .bar.m{fill:var(--mute)}
 .chart .ci{stroke:var(--ink);stroke-width:3}
 .chart .ci.thick{stroke-width:5;stroke-linecap:round}
-.chart .ci.thick.b{stroke:var(--b)}.chart .ci.thick.n{stroke:var(--ink)}
-.chart .line{stroke-width:5;stroke-linecap:round}
-.chart .line.a{stroke:var(--a)}.chart .line.b{stroke:var(--b)}
+.chart .ci.thick.a{stroke:var(--a)}.chart .ci.thick.b{stroke:var(--b)}.chart .ci.thick.e{stroke:var(--e,var(--a))}.chart .ci.thick.n{stroke:var(--ink)}
+.chart .line{stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
+.chart .line.a{stroke:var(--a)}.chart .line.b{stroke:var(--b)}.chart .line.e{stroke:var(--e,var(--a))}.chart .line.m{stroke:var(--mute);stroke-dasharray:8 7}
 .chart .pt{stroke:var(--paper);stroke-width:3}
-.chart .pt.a{fill:var(--a)}.chart .pt.b{fill:var(--b)}.chart .pt.n{fill:var(--ink)}
+.chart .pt.a{fill:var(--a)}.chart .pt.b{fill:var(--b)}.chart .pt.e{fill:var(--e,var(--a))}.chart .pt.m{fill:var(--mute)}.chart .pt.n{fill:var(--ink)}
 /* glyph */
 .glyph .paper{fill:var(--paper);stroke:var(--ink);stroke-width:2.5}
 .glyph .row{fill:var(--grid)}
@@ -78,6 +90,7 @@
 .L-flow .anchor{grid-column:1/5;padding-top:14px}
 .L-flow .main{align-content:stretch}
 .L-flow .right{grid-column:5/13;display:flex;flex-direction:column;gap:30px;min-height:0}
+.L-flow .right.full{grid-column:1/-1}
 .L-flow ol{list-style:none;counter-reset:s;display:flex;flex-direction:column;flex:1;max-height:580px}
 .L-flow li{counter-increment:s;display:grid;grid-template-columns:72px 1fr;align-items:baseline;align-content:center;flex:1;padding:14px 0}
 .L-flow li::before{content:counter(s);font-weight:var(--w-strong)}
@@ -90,6 +103,7 @@
 .L-models thead th{font-weight:var(--w-strong)}
 .L-models .caption{grid-column:1/-1}
 .L-close ol{grid-column:1/9;list-style:none;counter-reset:s;display:flex;flex-direction:column;gap:38px;padding-top:8px}
+.L-close ol.full{grid-column:1/-1}
 .L-close li{counter-increment:s;display:grid;grid-template-columns:72px 1fr;align-items:baseline}
 .L-close li::before{content:counter(s);font-weight:var(--w-strong)}
 .L-close .anchor{grid-column:10/13;justify-self:end;padding-top:8px}

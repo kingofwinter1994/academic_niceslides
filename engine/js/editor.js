@@ -12,8 +12,8 @@ const plain = t => String(t || '').replace(/\{(\w+)\}/g, (_, k) => LX.F[k] ? LX.
 function describe(p) {
   const s = LX.D.slides[ST.i], v = getP(s, p), cut = t => t.length > 34 ? t.slice(0, 33) + '…' : t;
   if (p === 'chart.gap') return '差值标注（尺寸线）'; if (p === 'chart.sig') return '显著性标注'; if (p === 'figure.focus') return '放大到焦点区域';
-  if (/^chart\.bars/.test(p)) return '柱 · ' + (v.label || []).join(' '); if (/^chart\.series/.test(p)) return '折线 · ' + v.label;
-  if (/^chart\.rows/.test(p)) return '系数 · ' + v.label; if (/^table\.rows/.test(p)) return '表格行 · ' + v.label;
+  if (/^chart\.bars/.test(p)) return '柱 · ' + (Array.isArray(v.label) ? v.label.join(' ') : v.label); if (/^chart\.series/.test(p)) return '折线 · ' + v.label;
+  if (/^chart\.rows/.test(p)) return '系数 · ' + plain(v.label); if (/^table\.rows/.test(p)) return '表格行 · ' + plain(v.label);
   return '文字 · ' + cut(plain(getText(p)));
 }
 function edit() {
@@ -40,7 +40,7 @@ function fileHTML() {
   const data = JSON.stringify({...DATA, deck: LX.D, images: imgs, open: 'present'}).replace(/</g, '\\u003c');
   const styles = $$('head style').filter(s => !s.dataset.rt).map(s => s.outerHTML).join('');
   const scripts = $$('script[data-keep]').map(s => `<script data-keep>${s.textContent}<\/script>`).join('');
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(LX.D.meta.short || 'Deck')}</title>${styles}</head><body><script id="lectern-data" type="application/json">${data}<\/script><div id="stage"></div><div id="ui"></div>${scripts}</body></html>`;
+  return `<!DOCTYPE html><html lang="${document.documentElement.lang || 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(LX.D.meta.short || 'Deck')}</title>${styles}</head><body><script id="lectern-data" type="application/json">${data}<\/script><div id="stage"></div><div id="ui"></div>${scripts}</body></html>`;
 }
 function redraw() {
   ED.editing = null; hideTB();

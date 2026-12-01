@@ -97,7 +97,7 @@ Keep two rules in mind:
 
 See `examples/resume/deck.json` for every layout in use. Top level: `{"meta": {...}, "slides": [...]}`. Layouts: `title`, `flow` (numbered steps), `fig` (chart + notes),
 `models` (coefficient plot + table), `paperfig` (a figure from the paper), `close` (numbered conclusions + references).
-Chart kinds: `bars`, `lines`, `coef`. Text markup: `{fact_id}`, `[a|term]` / `[b|term]` (ties a word to a data series), `[c|citation]`.
+Chart kinds: `bars`, `hbars` (horizontal bars from zero, optional `ref` line), `lines`, `coef`. Text markup: `{fact_id}`, `[a|term]` / `[b|term]` (ties a word to a data series), `[c|citation]`.
 
 - **Numbers** appear only as `{fact_id}`. The build fails on an unregistered id.
 - **Step-by-step reveal**: add `"at": n` to a bar, a series, a coefficient row, a table row, a note or a step. Bars also take
@@ -107,6 +107,13 @@ Chart kinds: `bars`, `lines`, `coef`. Text markup: `{fact_id}`, `[a|term]` / `[b
 - **Paper figures**: `"figure": {"src", "source", "text_px", "crop": [x, y, w, h], "cover": [[x, y, w, h]], "focus": {"box": [x, y, w, h], "at": 1}}`.
   Boxes are fractions; `crop` of the image, `cover` and `focus` of the cropped view. `text_px` comes from `extract.py`.
   Say in the caption what was left out. If lint reports `figure-legible`, crop or zoom further, or redraw from registered data and say "redrawn from Table X".
+- **Chart options**: a series, bar or coefficient row takes `"s"`: `a` / `b` (the two data series), `e` (third colour), `m` (muted).
+  `lines` with `"end_labels": true` labels each line at its right end and spreads the labels apart; `"ymin"` starts its axis above zero (never for bars).
+  `coef` takes `"xmin"`/`"xmax"` for an asymmetric axis; `"se"` is optional. `table` row labels accept text markup; `"lab_w"` sets the label column width.
+- **Wide paper figure**: `"wide": true` on a `paperfig` slide puts the figure across all 12 columns and the notes under it.
+  Styles with a fixed layout (`feature`) ignore it. Keep the notes short; lint reports an overlap with the footer.
+- **No anchor**: a `flow` or `close` slide without `meta.anchor` (or with `"full": true`) uses the full width.
+- **Chinese text**: each slide gets `lang="zh"` when it contains Chinese characters (looser leading, no italics). Lint counts Chinese by characters, so the title and block minimums work for Chinese.
 - **Figure layers**: `"figure": {"src", ..., "layers": [{"src", "at"}]}` stacks images of the same size on the figure. Each layer appears on its click and follows `focus`.
   Use it for one comparison figure in steps: reference group, then the other groups, then a highlight layer. Draw all layers with the same plotting code at the same size,
   so that they align to the pixel. Method: `PRESENTER.md` §7.

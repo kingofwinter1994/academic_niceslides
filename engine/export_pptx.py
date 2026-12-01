@@ -23,7 +23,7 @@ COLLECT = r"""
     const hard = !svg && (el.matches('h1,h2') || !!el.querySelector('.k')), lh0 = cs.lineHeight === 'normal' ? parseFloat(cs.fontSize) * 1.2 : parseFloat(cs.lineHeight); let lastTop = null;
     while (nd = w.nextNode()) { const p = nd.parentElement, s = getComputedStyle(p); if (s.display === 'none') continue; let t = nd.textContent.replace(/\s+/g, ' '); if (!t) continue;
       if (hard) { const raw = nd.textContent, parts = []; let m, re = /\S+/g, first = true;   // keep the designed line breaks: titles are balanced and highlights are painted underneath
-        re = /[^\s-]*-|[^\s-]+/g; let prevEnd = 0;   // split at spaces and after hyphens: browsers break "African-American" at the hyphen
+        re = /[\u3400-\u9fff\uf900-\ufaff]|[^\s\-\u3400-\u9fff\uf900-\ufaff]*-|[^\s\-\u3400-\u9fff\uf900-\ufaff]+/g; let prevEnd = 0;   // split at spaces, after hyphens (browsers break "African-American" there) and at every CJK character
         while (m = re.exec(raw)) { const r = document.createRange(); r.setStart(nd, m.index); r.setEnd(nd, m.index + m[0].length); const top = r.getBoundingClientRect().top;
           const nl = lastTop !== null && top > lastTop + lh0 * .5; lastTop = top; const gap = /\s/.test(raw.slice(prevEnd, m.index)) ? ' ' : '';
           parts.push((nl ? '\n' : gap) + m[0]); prevEnd = m.index + m[0].length; first = false; }

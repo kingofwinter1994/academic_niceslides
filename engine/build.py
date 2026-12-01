@@ -54,11 +54,12 @@ for d in dirs:
     css.append("".join(f'@font-face{{font-family:"{st["family"]}";font-weight:{f["weight"]};font-style:{f.get("style","normal")};'
                        f'src:url(data:font/woff2;base64,{base64.b64encode((d/"fonts"/f["file"]).read_bytes()).decode()}) format("woff2")}}' for f in st["fonts"]))
     css.append((d / "style.css").read_text())
+lang = "zh" if re.search(r"[\u3400-\u9fff]", json.dumps(D.get("slides", []), ensure_ascii=False)) else "en"   # CJK line rules in base.css key on :lang(zh)
 data = json.dumps({"deck": D, "facts": F, "styles": STY, "order": order, "images": IMG, "open": arg("--open", "present")}, ensure_ascii=False).replace("<", "\\u003c")
 js = "".join(f'<script data-keep>{(E / "js" / n).read_text()}</script>' for n in ("render.js", "lint.js", "app.js", "editor.js"))
 (P / "out").mkdir(exist_ok=True)
 (P / "out/deck.html").write_text(
-    f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{D["meta"].get("short","Deck")}</title>'
+    f'<!DOCTYPE html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{D["meta"].get("short","Deck")}</title>'
     f'<style>{(E / "app.css").read_text()}{(E / "base.css").read_text()}</style><style>{"".join(css)}</style></head><body>'
     f'<script id="lectern-data" type="application/json">{data}</script><div id="stage"></div><div id="ui"></div>{js}</body></html>')
 print(f"built out/deck.html · {len(order)} styles · {len(D['slides'])} slides · {(P/'out/deck.html').stat().st_size//1024} KB")

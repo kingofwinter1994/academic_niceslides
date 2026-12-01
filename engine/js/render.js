@@ -22,6 +22,16 @@ const T = (x, y, s, cls = '', anchor = 'start', raw = false, lp = '') => `<text 
 const L = (x1, y1, x2, y2, cls) => `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" class="${cls}"/>`;
 const svg = (w, h, body, label) => `<svg class="chart" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${label}">${body}</svg>`;
 const whisker = (x, ylo, yhi, cls, cap = 14) => L(x, ylo, x, yhi, 'ci ' + cls) + L(x - cap, ylo, x + cap, ylo, 'ci ' + cls) + L(x - cap, yhi, x + cap, yhi, 'ci ' + cls);
+/* spread end labels apart vertically so that they never collide; keeps them inside [lo, hi] */
+function relaxY(arr, gap, lo, hi) {
+  const s = arr.map((d, i) => ({...d, i, ry: Math.max(lo, Math.min(hi, d.y))})).sort((a, b) => a.ry - b.ry);
+  for (let it = 0; it < 6; it++) {
+    for (let i = 1; i < s.length; i++) if (s[i].ry - s[i - 1].ry < gap) s[i].ry = s[i - 1].ry + gap;
+    if (s.length && s[s.length - 1].ry > hi) s[s.length - 1].ry = hi;
+    for (let i = s.length - 2; i >= 0; i--) if (s[i + 1].ry - s[i].ry < gap) s[i].ry = Math.max(lo, s[i + 1].ry - gap);
+  }
+  const out = []; s.forEach(d => { out[d.i] = d.ry; }); return out;
+}
 function patternSheet(slug) {
   return `<svg class="defs" width="0" height="0" style="position:absolute" aria-hidden="true"><defs>` +
     `<pattern id="ht-${slug}" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><circle cx="6" cy="6" r="3.6" class="ht-dot"/></pattern>` +
@@ -31,7 +41,8 @@ function patternSheet(slug) {
     `<feDisplacementMap in="SourceGraphic" in2="n" scale="5"/></filter></defs></svg>`;
 }
 function axisY(o, c, ml, mt, pw, ph) {
-  for (const t of c.ticks) { const y = mt + ph * (1 - t / c.ymax); o.push(L(ml, y, ml + pw, y, t ? 'grid' : 'axis'), T(ml - 18, y + 10, t + (c.unit || ''), 'tick', 'end')); }
+  const ymin = c.ymin || 0, span = c.ymax - ymin;   // ymin only for lines; bars always start at zero
+  for (const t of c.ticks) { const y = mt + ph * (1 - (t - ymin) / span); o.push(L(ml, y, ml + pw, y, t === ymin ? 'axis' : 'grid'), T(ml - 18, y + 10, t + (c.unit || ''), 'tick', 'end')); }
 }
 const CH = {
   bars(c, w, h, P) {
@@ -54,7 +65,41 @@ const CH = {
         T((xs[i] + xs[j]) / 2, yb - 16, tx(sig.text), 'siglab', 'middle', true, `${P}.sig.text`) + '</g>'); }
     return svg(w, h, o.join(''), 'Bar chart');
   },
+  /* horizontal bars from zero: one row a group, the value at the bar's end, an optional reference line */
+  hbars(c, w, h, P) {
+    const ml = c.ml || 310, mr = c.mr || 140, mt = c.ref ? 56 : 24, mb = c.axis ? 86 : 56;
+    const pw = w - ml - mr, ph = h - mt - mb, n = c.bars.length, rh = ph / n, bh = Math.min(rh * 0.58, 46), X = v => ml + pw * (v / c.xmax), o = [];
+    for (const t of c.ticks) { const x = X(t); o.push(L(x, mt, x, mt + ph, t === 0 ? 'axis' : 'grid'), T(x, mt + ph + 38, t + (c.unit || ''), 'tick', 'middle')); }
+    if (c.axis) o.push(T(ml + pw / 2, mt + ph + 76, c.axis, 'axlab', 'middle', false, `${P}.axis`));
+    if (c.ref) { const rx = X(V(c.ref.v)); o.push(L(rx, mt - 8, rx, mt + ph, 'guide'), T(rx, mt - 18, tx(c.ref.text), 'tick', 'middle', true)); }
+    c.bars.forEach((b, i) => { const cy = mt + rh * (i + .5), bw = Math.max(4, X(V(b.v)) - ml), s = b.s || 'a', g = [];
+      g.push(T(ml - 18, cy + 10, b.label, 'rowlab ' + (b.focal ? s : ''), 'end', false, `${P}.bars.${i}.label`));
+      g.push(`<rect x="${ml.toFixed(1)}" y="${(cy - bh / 2).toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" class="bar hbar ${s}"/>`);
+      g.push(T(ml + bw + 16, cy + 10, tx(b.text || `{${b.v}}`), 'val ' + s, 'start', true));
+      o.push(`<g${step(b.at)}${sp(`${P}.bars.${i}`)}>${g.join('')}</g>`); });
+    return svg(w, h, o.join(''), 'Horizontal bar chart');
+  },
   lines(c, w, h, P) {
+    if (c.end_labels) {   // many series: label each line at its right end ("value name"), labels spread so they never collide
+      const ymin = c.ymin || 0, span = c.ymax - ymin, ml = 96, mr = c.mr || 300, mt = 34, mb = 88, pw = w - ml - mr, ph = h - mt - mb, n = c.x.length;
+      const Y = v => mt + ph * (1 - (v - ymin) / span), inset = Math.max(pw * 0.13, 86), X = i => ml + inset + (pw - 2 * inset) * i / (n - 1), o = [];
+      axisY(o, c, ml, mt, pw, ph);
+      c.x.forEach((s, i) => o.push(T(X(i), Y(ymin) + 48, s, 'cat', 'middle', false, `${P}.x.${i}`)));
+      const y0s = relaxY(c.series.map(sr => ({y: Y(V(sr.pts[0].v))})), 46, mt + 10, mt + ph - 10);
+      const yns = relaxY(c.series.map(sr => ({y: Y(V(sr.pts[n - 1].v))})), 46, mt + 10, mt + ph - 10);
+      c.series.forEach((sr, si) => { const s = sr.s, Pt = sr.pts, g = [];
+        const ptsAttr = Pt.map((p, i) => `${X(i).toFixed(1)},${Y(V(p.v)).toFixed(1)}`).join(' ');
+        g.push(`<polyline points="${ptsAttr}" class="under ${s}" fill="none"/>`, `<polyline points="${ptsAttr}" class="line ${s}" fill="none"/>`);
+        Pt.forEach((p, i) => { const x = X(i), y = Y(V(p.v));
+          if (p.lo) g.push(whisker(x, Y(V(p.lo)), Y(V(p.hi)), s, 9));
+          g.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="7.5" class="pt ${s}"/>`); });
+        g.push(T(X(0) - 18, y0s[si] + 10, tx(`{${Pt[0].v}}`), 'val ' + s, 'end', true));
+        const ynRaw = Y(V(Pt[n - 1].v)), yn = yns[si];
+        if (Math.abs(yn - ynRaw) > 6) g.push(L(X(n - 1) + 10, ynRaw, X(n - 1) + 22, yn, 'guide'));
+        g.push(T(X(n - 1) + 26, yn + 10, tx(`{${Pt[n - 1].v}} `) + esc(sr.label), 'serlab ' + s, 'start', true, `${P}.series.${si}.label`));
+        o.push(`<g${step(sr.at)}${sp(`${P}.series.${si}`)}>${g.join('')}</g>`); });
+      return svg(w, h, o.join(''), 'Line chart');
+    }
     const ml = 110, mr = 150, mt = 40, mb = 96, pw = w - ml - mr, ph = h - mt - mb, n = c.x.length;
     const Y = v => mt + ph * (1 - v / c.ymax), inset = Math.max(pw * 0.13, 150), X = i => ml + inset + (pw - 2 * inset) * i / (n - 1), o = [];
     axisY(o, c, ml, mt, pw, ph);
@@ -73,12 +118,13 @@ const CH = {
     return svg(w, h, o.join(''), 'Line chart');
   },
   coef(c, w, h, P) {
-    const ml = Math.max(Math.round(w / 3), 500), mr = 250, mt = 14, mb = 96, pw = w - ml - mr, ph = h - mt - mb, lim = c.lim, X = v => ml + pw * (v + lim) / (2 * lim), rh = ph / c.rows.length, o = [];
+    const ml = c.ml || Math.max(Math.round(w / 3), 500), mr = c.mr || 250, mt = 14, mb = 96, pw = w - ml - mr, ph = h - mt - mb;
+    const xmin = c.xmin != null ? c.xmin : -c.lim, xmax = c.xmax != null ? c.xmax : c.lim, X = v => ml + pw * (v - xmin) / (xmax - xmin), rh = ph / c.rows.length, o = [];   // xmin/xmax: an asymmetric axis
     for (const t of c.ticks) o.push(L(X(t), mt, X(t), mt + ph, t === 0 ? 'zero' : 'grid'), T(X(t), mt + ph + 38, (t > 0 ? '+' : '') + String(t).replace('-', M), 'tick', 'middle'));
     o.push(T(ml + pw / 2, mt + ph + 82, c.axis, 'axlab', 'middle', false, `${P}.axis`));
-    c.rows.forEach((r, i) => { const y = mt + rh * (i + .5), s = r.focal ? 'b' : 'n';
+    c.rows.forEach((r, i) => { const y = mt + rh * (i + .5), s = r.s || (r.focal ? 'b' : 'n'), vtxt = r.se ? tx(`{${r.b}} ({${r.se}})`) : tx(`{${r.b}}`);
       o.push(`<g${step(r.at)}${sp(`${P}.rows.${i}`)}>` + T(0, y + 10, r.label, 'rowlab ' + s, 'start', false, `${P}.rows.${i}.label`) + L(X(V(r.lo)), y, X(V(r.hi)), y, 'under ' + s) + L(X(V(r.lo)), y, X(V(r.hi)), y, 'ci thick ' + s) +
-        `<circle cx="${X(V(r.b)).toFixed(1)}" cy="${y.toFixed(1)}" r="12" class="pt ${s}"/>` + T(w, y + 10, tx(`{${r.b}} ({${r.se}})`), 'val ' + s, 'end', true) + '</g>'); });
+        `<circle cx="${X(V(r.b)).toFixed(1)}" cy="${y.toFixed(1)}" r="12" class="pt ${s}"/>` + T(w, y + 10, vtxt, 'val ' + s, 'end', true) + '</g>'); });
     return svg(w, h, o.join(''), 'Coefficient plot');
   }
 };
@@ -93,12 +139,13 @@ function glyphPair(w, h) {
 }
 function table(t, P, w) {
   const cell = c => c == null ? '–' : fact(c[0], 'span') + (c.length > 1 ? ` (${fact(c[1], 'span')})` : '');
-  return `<table style="--lab:${Math.max(Math.round(w / 3), 500)}px">` + '<thead><tr><th></th>' + t.cols.map((c, k) => `<th class="idx" data-lpath="${P}.cols.${k}">${esc(c)}</th>`).join('') + '</tr></thead><tbody>' +
-    t.rows.map((r, i) => `<tr class="${['focal', 'rule'].filter(k => r[k]).join(' ')}"${step(r.at)}${sp(`${P}.rows.${i}`)}><td data-lpath="${P}.rows.${i}.label">${esc(r.label)}</td>` +
-      (r.text ? r.text.map(esc) : r.cells.map(cell)).map(c => `<td>${c}</td>`).join('') + '</tr>').join('') + '</tbody></table>';
+  return `<table style="--lab:${t.lab_w || Math.max(Math.round(w / 3), 500)}px">` + '<thead><tr><th></th>' + t.cols.map((c, k) => `<th class="idx" data-lpath="${P}.cols.${k}">${esc(c)}</th>`).join('') + '</tr></thead><tbody>' +
+    t.rows.map((r, i) => `<tr class="${['focal', 'rule'].filter(k => r[k]).join(' ')}"${step(r.at)}${sp(`${P}.rows.${i}`)}><td data-lpath="${P}.rows.${i}.label">${rich(r.label)}</td>` +
+      (r.text ? r.text.map(rich) : r.cells.map(cell)).map(c => `<td>${c}</td>`).join('') + '</tr>').join('') + '</tbody></table>';
 }
-function paperfig(fg, st, k = 8) {
-  const [W0, H] = st.slots.paperfig, W = cols(W0, k), im = LX.IMG[fg.src]; if (!im) return `<div class="pf" style="width:${W}px;height:${H}px"></div>`;
+function paperfig(fg, st, k = 8, wide = false) {
+  const [W8, H8] = st.slots.paperfig, pw = st.slots.paperfig_wide;   // wide: all 12 columns of this style's measure, 520px high unless the style says otherwise
+  const W = fg.w || (wide ? (pw ? pw[0] : cols(W8, 12)) : cols(W8, k)), H = fg.h || (wide ? (pw ? pw[1] : 520) : H8), im = LX.IMG[fg.src]; if (!im) return `<div class="pf" style="width:${W}px;height:${H}px"></div>`;
   const [cx, cy, cw, ch] = fg.crop || [0, 0, 1, 1], CW = cw * im.w, CH_ = ch * im.h, s0 = Math.min(W / CW, H / CH_), w0 = CW * s0, h0 = CH_ * s0, ox = (W - w0) / 2, oy = (H - h0) / 2;
   let style = `left:${ox.toFixed(1)}px;top:${oy.toFixed(1)}px;width:${w0.toFixed(1)}px;height:${h0.toFixed(1)}px;background-image:var(${im.v});background-size:${(im.w * s0).toFixed(1)}px ${(im.h * s0).toFixed(1)}px;background-position:${(-cx * im.w * s0).toFixed(1)}px ${(-cy * im.h * s0).toFixed(1)}px;`;
   const box = b => `left:${(b[0] * 100).toFixed(2)}%;top:${(b[1] * 100).toFixed(2)}%;width:${(b[2] * 100).toFixed(2)}%;height:${(b[3] * 100).toFixed(2)}%`;
@@ -144,7 +191,7 @@ const li = (x, path) => { const [t, at] = it(x); return `<li${step(at)}${sp(path
 function slide(s, i, n, st) {
   const Lr = s.layout, meta = LX.D.meta, say = s.say ? ` data-say="${esc(s.say)}"` : '';
   if (Lr === 'title') { const lg = logos(st);
-    return `<section class="slide L-title" data-i="${i}" data-id="${esc(s.id)}" data-steps="0"${say}><div class="art">${anchor(st, 'glyph_title')}</div><div class="words"><h1${ed('title')}>${rich(s.title)}</h1>` +
+    return `<section lang="${/[\u3400-\u9fff]/.test(JSON.stringify(s)) ? 'zh' : 'en'}" class="slide L-title" data-i="${i}" data-id="${esc(s.id)}" data-steps="0"${say}><div class="art">${anchor(st, 'glyph_title')}</div><div class="words"><h1${ed('title')}>${rich(s.title)}</h1>` +
       `<p class="sub"${ed('sub')}>${rich(s.sub || '')}</p><p class="by"${ed('by')}>${rich(s.by || '')}</p>${lg ? `<div class="logos">${lg}</div>` : ''}</div>${fingerprint(1)}</section>`; }
   const secs = meta.sections || [], nav = `<nav class="secnav">${secs.map((x, k) => `<span class="${k === s.section ? 'cur' : k < s.section ? 'done' : ''}">${esc(x)}</span>`).join('')}</nav>`;
   const head = `<header>${nav}<h2${ed('title')}>${rich(s.title)}</h2></header>`; let main = '';
@@ -152,18 +199,20 @@ function slide(s, i, n, st) {
   const LY = lay(s, st);
   if (Lr === 'fig') { const c = s.chart, [w0, h] = st.slots[c.kind === 'coef' ? 'coef' : 'fig'], w = cols(w0, LY.k);
     main = `<figure>${CH[c.kind](c, w, h, 'chart')}<figcaption${ed('caption')}>${rich(s.caption || '')}</figcaption></figure>${notes()}</div>`; }
-  else if (Lr === 'flow') main = `<div class="anchor">${anchor(st, 'glyph_flow')}</div><div class="right"><ol>${s.steps.map((p, k) => li(p, `steps.${k}`)).join('')}</ol>${s.note ? el('p', s.note, 'note', 'note') : ''}</div>`;
-  else if (Lr === 'models') { const [w, h] = st.slots.coef; main = `<figure>${CH.coef(s.chart, w, h, 'chart')}</figure>${table(s.table, 'table', w)}<p class="caption"${ed('caption')}>${rich(s.caption || '')}</p>`; }
-  else if (Lr === 'paperfig') main = `<figure>${paperfig(s.figure, st, LY.k)}</figure>${notes()}<p class="caption"><span${ed('caption')}>${rich(s.caption || '')}</span> <span class="credit">Source: ${esc(s.figure.source || '')}.</span></p></div>`;
-  else if (Lr === 'close') { const qr = meta.link && LX.IMG.__qr;
-    main = `<ol>${s.points.map((p, k) => li(p, `points.${k}`)).join('')}</ol><div class="anchor">${anchor(st, 'glyph_close')}</div><div class="foot"><p class="refs"${ed('refs')}>${rich(s.refs || '')}</p>` +
+  else if (Lr === 'flow') { const hasAnc = !s.full && !!meta.anchor;   // no anchor (or "full": true): the steps take all 12 columns
+    main = (hasAnc ? `<div class="anchor">${anchor(st, 'glyph_flow')}</div>` : '') + `<div class="right${hasAnc ? '' : ' full'}"><ol>${s.steps.map((p, k) => li(p, `steps.${k}`)).join('')}</ol>${s.note ? el('p', s.note, 'note', 'note') : ''}</div>`; }
+  else if (Lr === 'models') { const [w, h0] = st.slots.coef, h = s.chart.h || h0; main = `<figure>${CH.coef(s.chart, w, h, 'chart')}</figure>${table(s.table, 'table', w)}<p class="caption"${ed('caption')}>${rich(s.caption || '')}</p>`; }
+  else if (Lr === 'paperfig') { const wide = !!s.wide && !st.fixed_layout, nn = (s.notes || []).length;   // wide: figure across the page, notes under it (two columns if more than one)
+    main = `<figure>${paperfig(s.figure, st, LY.k, wide)}</figure>${notes().replace('class="notes"', `class="notes${nn > 1 && wide ? ' two' : ''}"`)}<p class="caption"><span${ed('caption')}>${rich(s.caption || '')}</span> <span class="credit">Source: ${esc(s.figure.source || '')}.</span></p></div>`; }
+  else if (Lr === 'close') { const qr = meta.link && LX.IMG.__qr, hasAnc = !s.full && !!meta.anchor;
+    main = `<ol${hasAnc ? '' : ' class="full"'}>${s.points.map((p, k) => li(p, `points.${k}`)).join('')}</ol>` + (hasAnc ? `<div class="anchor">${anchor(st, 'glyph_close')}</div>` : '') + `<div class="foot"><p class="refs"${ed('refs')}>${rich(s.refs || '')}</p>` +
       (qr ? `<div class="qrbox"><p class="qrnote">${esc(meta.link_note || 'Scan the code to open the paper.')}</p><img class="qr" src="${qr.uri}" alt="QR code: ${esc(meta.link)}"></div>` : '') + '</div>'; }
   else main = `<p>Unknown layout ${esc(Lr)}</p>`;
   const stations = Array.from({length: n}, (_, k) => `<b class="${k < i ? 'done' : k === i ? 'cur' : ''}"></b>`).join('');
   const foot = `<footer><span class="who">${logos(st, 1)}<span class="short"${ed('@meta.short')}>${esc(meta.short || '')}</span></span><span class="citeline">${esc(meta.cite || meta.short || '')}</span>${meta.author || meta.email ? `<span class="byline">${meta.author ? `<span${ed('@meta.author')}>${esc(meta.author)}</span>` : ''}${meta.author && meta.email ? '<span class="sep">\u00a0·\u00a0</span>' : ''}${meta.email ? `<span${ed('@meta.email')}>${esc(meta.email)}</span>` : ''}</span>` : ''}<span class="sec">${esc(secs[s.section] || '')}</span><span class="pg">${i + 1} / ${n}</span></footer><i class="prog" style="--p:${((i + 1) / n).toFixed(4)};--n:${n}">${stations}</i>`;
   const body = `${head}<div class="main">${main}</div>${foot}${fingerprint((i + 1) / n)}`;
   const steps = Math.max(0, ...[...body.matchAll(/data-(?:step|zoom)="(\d+)"/g)].map(m => +m[1]));
-  return `<section class="slide L-${Lr}${LY.cls || ''}" data-i="${i}" data-sec="${s.section ?? ''}" data-id="${esc(s.id)}" data-steps="${steps}"${say}${LY.attr}>${body}</section>`;
+  return `<section lang="${/[\u3400-\u9fff]/.test(JSON.stringify(s)) ? 'zh' : 'en'}" class="slide L-${Lr}${s.wide && !st.fixed_layout ? ' wide' : ''}${LY.cls || ''}" data-i="${i}" data-sec="${s.section ?? ''}" data-id="${esc(s.id)}" data-steps="${steps}"${say}${LY.attr}>${body}</section>`;
 }
 function deckHTML(slug) {
   const st = {...LX.STY[slug]}; st.slots = {...SLOTS, ...(st.slots || {})}; const n = LX.D.slides.length; LX.missing.clear();
