@@ -386,13 +386,13 @@ async def step_cap(page):
 async def chart_lines_and_facts(page):
     await slide(page, 2)
     path = 'chart.bars.0.label'
-    await js(page, '''(p) => document.querySelector('#stage .slide.cur [data-lpath="'+p+'"]').click()''', path)
+    await js(page, '''(p) => document.querySelector('#stage .slide.cur [data-lpath="'+p+'"]').dispatchEvent(new MouseEvent('click', {bubbles:true}))''', path)
     assert await page.locator('#e-tb textarea.e-lin').count() == 1
     await page.locator('#e-tb textarea.e-lin').fill('first / slash\nsecond')
     await page.locator('#e-tb [data-f="ok"]').click()
     assert await js(page, '(p) => getP(LX.D.slides[ST.i],p)', path) == ['first / slash', 'second']
     string_path = 'chart.sig.text'
-    await js(page, '''(p) => document.querySelector('#stage .slide.cur [data-lpath="'+p+'"]').click()''', string_path)
+    await js(page, '''(p) => document.querySelector('#stage .slide.cur [data-lpath="'+p+'"]').dispatchEvent(new MouseEvent('click', {bubbles:true}))''', string_path)
     await page.locator('#e-tb textarea.e-lin').fill('first\nsecond')
     await page.locator('#e-tb [data-f="ok"]').click()
     assert await js(page, '(p) => getP(LX.D.slides[ST.i],p)', string_path) == 'first\nsecond'
