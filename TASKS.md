@@ -32,3 +32,9 @@
 - [x] Add right-panel inspector section "文字大小" with per-item reset buttons.
 - [x] Update `SKILL.md` and editor hints.
 - [x] Write and run `tests/editor/test_size.py`, full 17-style lint, and 5-style pixel-identical check; commit on `ed-style`.
+
+## Round 2 (`r2-insp`): inspector
+- [x] Fix speaker notes, inspector state, and fact insertion.
+- [x] Make lint badge actionable and translate lint results for display.
+- [x] Restrict advanced layout and id fields.
+- [x] Add inspector Playwright tests and check JavaScript syntax. Chrome run remains for coordinator.

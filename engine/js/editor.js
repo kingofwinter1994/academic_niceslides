@@ -105,13 +105,14 @@ function describe(p) {
 function edit() {
   ST.mode = 'edit'; document.body.className = 'edit'; if (ED.prev == null) ED.prev = 99;
   ui.innerHTML = `<div class="e-top"><b>academic_niceslides 编辑</b><button data-a="present">放映</button><button data-a="gallery">全部风格</button><button data-a="undo">撤销</button><button data-a="redo">重做</button>
-<span class="e-sp"></span><span class="e-lint"></span><span class="e-save-status"></span><button data-a="project-save" class="e-project-save" hidden>保存到 deck.json</button><button data-a="html" class="pri">保存为 HTML</button><button data-a="json">导出 deck.json</button><button data-a="copy">复制 JSON</button><button data-a="pdf">打印成 PDF</button></div>
+<span class="e-sp"></span><button data-a="lint" class="e-lint" type="button">检查中…</button><span class="e-save-status"></span><button data-a="project-save" class="e-project-save" hidden>保存到 deck.json</button><button data-a="html" class="pri">保存为 HTML</button><button data-a="json">导出 deck.json</button><button data-a="copy">复制 JSON</button><button data-a="pdf">打印成 PDF</button></div>
 <div class="e-draft" hidden>发现上次没保存的修改：<button data-d="restore">恢复</button><button data-d="discard">丢弃</button></div>
 <aside class="e-list"></aside><aside class="e-insp"></aside><div class="e-scrub"></div><div id="e-tb"></div><div id="e-gut"><i></i></div><div id="lx-lintbox"></div>`;
   $('.e-top').onclick = e => { const a = e.target.dataset.a; if (!a) return;
     if (a === 'present') present(ST.i, 0); else if (a === 'gallery') gallery();
     else if (a === 'undo') { if (ED.undo.length) { ED.redo.push(JSON.stringify(LX.D)); LX.D = JSON.parse(ED.undo.pop()); deckChanged(); redraw(); } }
     else if (a === 'redo') { if (ED.redo.length) { ED.undo.push(JSON.stringify(LX.D)); LX.D = JSON.parse(ED.redo.pop()); deckChanged(); redraw(); } }
+    else if (a === 'lint') openLintPanel();
     else if (a === 'project-save') saveProject();
     else if (a === 'html') save((txt(LX.D.meta.short) || 'deck').replace(/[^\w一-鿿]+/g, '-') + '.html', fileHTML(), 'text/html');
     else if (a === 'json') save('deck.json', deckJSON(), 'application/json');
@@ -131,6 +132,7 @@ function fileHTML() {
   return `<!DOCTYPE html><html lang="${document.documentElement.lang || 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(txt(LX.D.meta.short) || 'Deck')}</title>${styles}</head><body><script id="lectern-data" type="application/json">${data}<\/script><div id="stage"></div><div id="ui"></div>${scripts}</body></html>`;
 }
 function redraw() {
+  flushNotes();
   ED.editing = null; hideTB();
   const n = LX.D.slides.length; ST.i = Math.max(0, Math.min(ST.i, n - 1)); const s = LX.D.slides[ST.i];
   stage.innerHTML = deckHTML(ST.style); const S = $$('.slide', stage); S.forEach((x, k) => x.classList.toggle('cur', k === ST.i));
@@ -150,29 +152,36 @@ function redraw() {
   const paths = [...new Set($$('[data-sp]', cur).map(e => e.dataset.sp))];
   const stepRows = paths.map(p => `<div class="e-step" data-p="${p}"><span>${esc(describe(p))}</span><button data-d="-1">−</button><b>${getAt(p) || '随页'}</b><button data-d="1">+</button></div>`).join('');
   const tk = LX.D.meta.tokens || {};
-  $('.e-insp').innerHTML = `<details open><summary>出现顺序</summary><p class="e-hint">每一项在第几次点击时出现。“随页”表示翻到这页就在。把鼠标放在一行上，页面里对应的元素会被框出来。</p>${stepRows || '<p class="e-hint">这一页没有可分步的元素。</p>'}
+  const insp = $('.e-insp'), scroll = insp.scrollTop;
+  const opened = new Map($$('details', insp).map(d => [d.querySelector(':scope > summary')?.textContent.trim(), d.open]));
+  insp.innerHTML = `<details open><summary>出现顺序</summary><p class="e-hint">每一项在第几次点击时出现。“随页”表示翻到这页就在。把鼠标放在一行上，页面里对应的元素会被框出来。</p>${stepRows || '<p class="e-hint">这一页没有可分步的元素。</p>'}
 ${s.layout === 'paperfig' ? '<button class="e-fig">调整原图的裁切和放大区域</button>' : ''}${s.chart && s.chart.kind === 'bars' ? `<p class="e-row"><button class="e-gap">${s.chart.gap ? '移除' : '添加'}差值标注</button><button class="e-sig">${s.chart.sig ? '移除' : '添加'}显著性标注</button></p>` : ''}</details>
 ${identityPanel()}${layoutPanel(s)}${sizePanel(cur)}<details open><summary>风格</summary><label>整套风格<select class="e-style">${ORDER.map(k => `<option value="${k}"${k === ST.style ? ' selected' : ''}>${esc(LX.STY[k].cn)} · ${esc(LX.STY[k].en)}</option>`).join('')}</select></label>
 <label class="e-col">对照系列的颜色<input type="color" data-t="--a" value="${tk['--a'] || hex(cur, '--a')}"><i>${tk['--a'] ? '已自定义' : '风格默认'}</i></label>
 <label class="e-col">焦点系列的颜色<input type="color" data-t="--b" value="${tk['--b'] || hex(cur, '--b')}"><i>${tk['--b'] ? '已自定义' : '风格默认'}</i></label>
 <button class="e-tokreset">颜色恢复为风格默认</button><p class="e-hint">颜色改动对全稿生效，对比度不够时下面的检查会报出来。</p></details>
-<details><summary>插入数字</summary><p class="e-hint">页面上的数字只能来自这张表。先点一下要改的文字，再点这里的一行。</p><input class="e-ff" placeholder="筛选，例如 rate 或 3.2"><div class="e-facts"></div></details>
-<details><summary>讲稿（这一页要说的话）</summary><textarea class="e-say" rows="5">${esc(s.say || '')}</textarea></details>
-<details><summary>本页全部字段</summary><p class="e-hint">图表的标签、坐标范围、刻度等都在这里。改完按 Tab 或点别处生效。</p><div class="e-form">${form(s, '')}</div></details>
+<details class="e-fact-panel"><summary>插入数字</summary><p class="e-hint">页面上的数字只能来自这张表。先点一下要改的文字，再点这里的一行。</p><input class="e-ff" placeholder="筛选，例如 rate 或 3.2"><div class="e-facts"></div></details>
+<details open><summary>讲稿（这一页要说的话）</summary><textarea class="e-say" rows="10">${esc(s.say || '')}</textarea></details>
+<details><summary>高级字段</summary><p class="e-hint">图表的标签、坐标范围、刻度等都在这里。改完按 Tab 或点别处生效。</p><div class="e-form">${form(s, '')}</div></details>
 <details open><summary>检查</summary><div class="e-lintlist"></div></details>`;
-  const insp = $('.e-insp');
+  $$('details', insp).forEach(d => { const key = d.querySelector(':scope > summary')?.textContent.trim(); if (opened.has(key)) d.open = opened.get(key); });
+  insp.scrollTop = scroll;
   $$('.e-step', insp).forEach(r => { const p = r.dataset.p, hl = on => $$(`[data-sp="${p}"]`, cur).forEach(e => e.classList.toggle('e-hl', on));
     r.onmouseenter = () => hl(true); r.onmouseleave = () => hl(false);
     r.onclick = e => { const d = +e.target.dataset.d; if (!d) return; const v = Math.max(0, Math.min(6, getAt(p) + d)); commit(() => { setAt(p, v); ED.prev = 99; }); }; });
   $('.e-style', insp).onchange = e => { ST.style = e.target.value; commit(() => { LX.D.meta.style = ST.style; }); };
   $$('.e-col input', insp).forEach(i => i.onchange = () => commit(() => { (LX.D.meta.tokens ||= {})[i.dataset.t] = i.value; }));
   $('.e-tokreset', insp).onclick = () => commit(() => { delete LX.D.meta.tokens; });
-  $('.e-say', insp).onchange = e => commit(() => { s.say = e.target.value; });
+  const say = $('.e-say', insp);
+  say.oninput = () => { if (!ED.noteBefore) ED.noteBefore = JSON.stringify(LX.D); s.say = say.value; deckChanged();
+    clearTimeout(ED.noteTimer); ED.noteTimer = setTimeout(flushNotes, 500); };
+  say.onblur = flushNotes;
   const ff = $('.e-ff', insp), drawFacts = () => { const q = ff.value.toLowerCase();
     $('.e-facts', insp).innerHTML = Object.entries(LX.F).filter(([k, f]) => !q || k.toLowerCase().includes(q) || f.text.includes(q)).slice(0, 60)
       .map(([k, f]) => `<button data-k="${k}" title="${esc(f.how)}"><b>${esc(f.text)}</b><code>{${k}}</code><span>${esc(f.how)}</span></button>`).join(''); };
   ff.oninput = drawFacts; drawFacts();
-  $('.e-facts', insp).onmousedown = e => { const b = e.target.closest('button'); if (!b) return; e.preventDefault(); const tok = `{${b.dataset.k}}`, f = ED.last;
+  $('.e-facts', insp).onmousedown = e => { const b = e.target.closest('button'); if (!b) return; e.preventDefault(); if (ED.editing) { insertFact(b.dataset.k); return; }
+    const tok = `{${b.dataset.k}}`, f = ED.last;
     if (f && document.contains(f)) { if (f.isContentEditable) document.execCommand('insertText', false, tok); else { f.setRangeText(tok, f.selectionStart, f.selectionEnd, 'end'); } }
     else navigator.clipboard.writeText(tok).then(() => toast('已复制 ' + tok), () => {}); };
   $$('.e-form [data-f]', insp).forEach(f => { f.onfocus = () => ED.last = f; f.onchange = () => commit(() => { const p = f.dataset.f;
@@ -187,19 +196,57 @@ ${identityPanel()}${layoutPanel(s)}${sizePanel(cur)}<details open><summary>风�
   bindStage(cur, s);
   clearTimeout(ED.timer); ED.timer = setTimeout(runLint, 250);
 }
+function flushNotes() {
+  if (!ED.noteBefore) return;
+  clearTimeout(ED.noteTimer);
+  if (ED.noteBefore !== JSON.stringify(LX.D)) {
+    ED.redo = []; ED.undo.push(ED.noteBefore); if (ED.undo.length > 80) ED.undo.shift();
+  }
+  ED.noteBefore = null;
+}
+function openLintPanel() {
+  if (ED.lintResults?.length) { ST.i = ED.lintResults[0].slide - 1; ED.prev = 99; redraw(); }
+  const insp = $('.e-insp'), panel = $$(':scope > details', insp).find(d => d.querySelector('summary')?.textContent.trim() === '检查');
+  if (panel) { panel.open = true; insp.scrollTop += panel.getBoundingClientRect().top - insp.getBoundingClientRect().top - 8; }
+}
 function form(o, base) {
   return Object.entries(o).map(([k, v]) => { const p = base ? base + '.' + k : k;
+    if (p === 'id') return `<label class="e-f"><span>页面编号</span><input data-f="id" value="${esc(v)}" readonly title="页面编号不可修改"></label>`;
+    if (p === 'layout') return `<label class="e-f"><span>页面版式</span><select data-f="layout">${[['title', '封面'], ['fig', '图表'], ['flow', '流程'], ['models', '模型'], ['paperfig', '论文图片'], ['close', '结尾']].map(([key, name]) => `<option value="${key}"${v === key ? ' selected' : ''}>${name}</option>`).join('')}</select></label>`;
     if (v == null) return ''; if (typeof v === 'boolean') return `<label class="e-f"><span>${k}</span><input type="checkbox" data-f="${p}"${v ? ' checked' : ''}></label>`;
     if (typeof v === 'number') return `<label class="e-f"><span>${k}</span><input type="number" step="any" data-f="${p}" value="${v}"></label>`;
     if (typeof v === 'string') return `<label class="e-f"><span>${k}</span><textarea rows="${Math.min(4, Math.ceil(v.length / 34) || 1)}" data-f="${p}">${esc(v)}</textarea></label>`;
     if (Array.isArray(v) && v.every(x => x == null || typeof x !== 'object')) return `<label class="e-f"><span>${k}</span><input data-f="${p}" value="${esc(v.join(', '))}"></label>`;
     return `<details class="e-sub"><summary>${k}</summary>${form(v, p)}</details>`; }).join('');
 }
+const LINT_ZH = {
+  'provenance': ['数字未登记', '从“插入数字”选用已登记的数字。'],
+  'min-size': ['文字太小', '放大文字，或减少这一页的内容。'],
+  'giant': ['文字大过标题', '缩小这处文字。'],
+  'overflow': ['内容超出页面', '缩短文字或缩小文字。'],
+  'eyebrow': ['文字压到标题上方', '调整文字或页面版式。'],
+  'stat-callout': ['数字大过正文', '缩小这处数字。'],
+  'contrast': ['颜色不够清楚', '换用对比更强的文字颜色。'],
+  'one-family': ['字体不统一', '统一这一页的字体。'],
+  'title-lines': ['标题行数太多', '缩短标题或缩小标题。'],
+  'assertion': ['标题不是完整句子', '把标题写成一句完整的话，末尾不用冒号。'],
+  'fragment': ['文字太短', '把这段写成完整句子。'],
+  'overlap': ['内容互相遮挡', '缩短文字或调整页面版式。'],
+  'label-collision': ['图表标签重叠', '缩短标签或调整图表。'],
+  'step-gap': ['出现顺序有空档', '让每次点击都出现一项。'],
+  'too-many-clicks': ['点击次数太多', '把内容分到另一页。'],
+  'logo-place': ['标识位置不对', '把标识放在封面或页脚。'],
+  'logo-size': ['标识太大', '缩小标识。'],
+  'logo-stretch': ['标识变形', '按原比例放置标识。'],
+  'figure-credit': ['图片缺少来源', '填写图片来源。'],
+  'figure-legible': ['图片文字太小', '放大图片中的文字区域。']
+};
 function runLint() {
   const box = $('#lx-lintbox'); if (!box) return; box.innerHTML = deckHTML(ST.style); $$('.slide', box).forEach(s => applyStep(s, +s.dataset.steps));
-  document.fonts.ready.then(() => { const res = LINT(box); box.innerHTML = ''; const badge = $('.e-lint'), list = $('.e-lintlist'); if (!badge) return;
+  document.fonts.ready.then(() => { const res = LINT(box); box.innerHTML = ''; const badge = $('.e-lint'), list = $('.e-lintlist'); if (!badge) return; ED.lintResults = res;
     badge.textContent = res.length ? `检查：${res.length} 项未过` : '检查：全部通过'; badge.className = 'e-lint ' + (res.length ? 'bad' : 'ok');
-    list.innerHTML = res.length ? res.map(r => `<button data-k="${r.slide - 1}"><b>第 ${r.slide} 页 · ${r.rule}</b><span>${esc(r.msg)}</span></button>`).join('') : '<p class="e-hint">当前风格下没有问题。交付前换几种风格各看一眼。</p>';
+    list.innerHTML = res.length ? res.map(r => { const [name, hint] = LINT_ZH[r.rule] || ['页面检查未通过', '检查这一页的内容。'];
+      return `<button data-k="${r.slide - 1}" title="${esc(r.msg)}"><b>第 ${r.slide} 页 · ${name}</b><span>${hint}</span></button>`; }).join('') : '<p class="e-hint">当前风格下没有问题。交付前换几种风格各看一眼。</p>';
     list.onclick = e => { const b = e.target.closest('button'); if (b) { ST.i = +b.dataset.k; ED.prev = 99; redraw(); } }; });
 }
 function figureEditor() {
@@ -275,7 +322,7 @@ function bindFactPicker(root, onPick) { const q = $('.e-fpq', root), L = $('.e-f
       .map(([k, f]) => `<button data-k="${k}"><b>${esc(f.text)}</b><span>${esc(f.how)}</span></button>`).join(''); };
   q.oninput = draw; draw(); L.onmousedown = e => { const b = e.target.closest('button'); if (b) { e.preventDefault(); onPick(b.dataset.k); } }; }
 /* finishing an edit: any press outside the text being edited and its toolbar */
-addEventListener('pointerdown', e => { if (ST.mode !== 'edit' || !ED.editing) return; if (ED.editing.contains(e.target) || e.target.closest('#e-tb')) return;
+addEventListener('pointerdown', e => { if (ST.mode !== 'edit' || !ED.editing) return; if (ED.editing.contains(e.target) || e.target.closest('#e-tb,.e-fact-panel')) return;
   const tp = e.target.closest('#stage [data-path]'); finishText(true);
   if (tp) { const n = $(`#stage .slide.cur [data-path="${tp.dataset.path}"]`); if (n) { e.preventDefault(); editText(n, {clientX: e.clientX, clientY: e.clientY}); } } }, true);
 document.addEventListener('selectionchange', () => { const el = ED.editing, sel = getSelection(); if (el && sel.rangeCount && el.contains(sel.getRangeAt(0).commonAncestorContainer)) ED.range = sel.getRangeAt(0).cloneRange(); });
