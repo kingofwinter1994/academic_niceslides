@@ -41,6 +41,8 @@ body.edit{background:#DDDCD8;font:14px/1.45 var(--ui);color:#1c1c1e;overflow:hid
 .edit button,.e-modal button{font:inherit;padding:5px 12px;border:1px solid #B9B7B1;border-radius:6px;background:#fff;color:inherit;cursor:pointer}
 .edit button:hover{background:#EFEEEA}.edit button.pri,.e-modal button.pri{background:#1c1c1e;color:#fff;border-color:#1c1c1e}
 .e-lint{padding:4px 10px;border-radius:999px;font-weight:600}.e-lint.ok{background:#DCEFE0;color:#17602B}.e-lint.bad{background:#F8DCD8;color:#9B1C12}
+.e-save-status{padding:4px 9px;border-radius:999px;background:#E6EDE7;color:#17602B;white-space:nowrap;font-size:12px}.e-save-status.bad{background:#F8DCD8;color:#9B1C12}
+.e-draft{position:fixed;top:48px;left:236px;right:340px;z-index:11;padding:8px 14px;background:#FFF3CF;color:#3B310F;text-align:center}.e-draft[hidden],.e-project-save[hidden]{display:none}
 .e-list,.e-insp{position:fixed;top:49px;bottom:0;overflow:auto;background:#F6F5F2;z-index:8;padding:10px;box-sizing:border-box}
 .e-list{left:0;width:230px;border-right:1px solid #C9C7C1}.e-insp{right:0;width:350px;border-left:1px solid #C9C7C1}
 .e-item{display:grid;grid-template-columns:22px 1fr;gap:6px;padding:7px 6px;border-radius:6px;cursor:pointer;border:1px solid transparent}
