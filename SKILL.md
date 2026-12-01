@@ -77,7 +77,7 @@ Keep two rules in mind:
    Then give only the screenshots to a second agent and ask it to list faults. Fix what it finds.
 7. **Deliver.** `out/deck.html` and `out/<slug>.pdf` (one page per click). Tell the user, in their language and in three lines:
    which style you used; which claims you softened because the evidence did not carry them; and that the HTML file edits itself
-   (press E while presenting): text, click order, chart labels, figure crop and zoom, colours, slide order, speaker notes.
+   (press E while presenting): text, text size, click order, chart labels, figure crop and zoom, colours, slide order, speaker notes.
    If they need PowerPoint: `python3 $LIB/engine/export_pptx.py <project> --style <slug>`, then send the `.pptx` with `out/fonts/`.
    If a PPTX validator is installed (for example `validate.py` of the Anthropic `pptx` skill), run it on the file first.
 
@@ -119,6 +119,7 @@ Chart kinds: `bars`, `hbars` (horizontal bars from zero, optional `ref` line), `
   so that they align to the pixel. Method: `PRESENTER.md` §7.
 - **Footer**: `meta.short` (short title), `meta.author` and `meta.email` appear on every content slide. Ask for them; never invent an email.
 - **Text formatting**: `[s|bold]`, `[e|extra accent]`, `[m|muted]` besides `[a|..]` and `[b|..]`. Use them sparingly; the editor applies the same markup.
+- **Text size**: any editable text field (such as `title`, `sub`, `by`, `caption`, `refs`, `note`, `notes[]`, `steps[]`, `points[]`) accepts object form `{"t": "...", "at": n, "size": k}` where `k` is an integer from `-4` to `+3` (each step multiplies the style's own font size for that element by `0.92` down or `1.08` up; omit `size` when `0`). Lint's minimum-size (`28px`) and overflow rules still apply.
 - **Arrangement**: `"lay": {"side": "l"|"r", "split": 5–9, "valign": "start"|"center"|"end"}` on `fig`, `paperfig`, `flow`, `close` slides. Omit it to keep the style's layout.
 - **Optional**: `"say"` on a slide is its speaker note (N while presenting; `render.py --handout` prints slides with notes). `meta.cite` is the full citation, `meta.link` a URL that becomes a QR code on the closing slide, `meta.style` the default style.
 - **Anchor**: `META["anchor"] = {"kind": "image", "src": "assets/..."}` for one image from the paper that recurs on the title, method and closing slides. Omit it if the paper has none.

@@ -21,3 +21,12 @@
 
 - [x] Replace old-account attribution and links throughout published history; verify remote commits.
 - [ ] Confirm GitHub refreshes the homepage contributor list. Checked 2026-11-18: all 10 commits and the contributor API show only the current account, now named `kingofwinter1994`; the rendered homepage still shows two contributors. No homepage control can hide this section. Repository recreation requires a decision because the repository has 2 stars.
+
+## Track B (`ed-style`): text size and fit controls
+- [x] Capture baseline renders (`plate`, `grid`, `rail`, `night`, `feature`) for pixel-diff verification.
+- [x] Implement per-text `size` (-4..+3) data & rendering centrally across all modes (present, edit, static, PDF, render.py, export_pptx.py).
+- [x] Add floating toolbar size controls ("A−", "A＋", "原大小") and overflow help ("超出页面", "缩小到放得下").
+- [x] Ensure markup, line breaks, undo/redo, fileHTML, deck.json export, and build.py round-trip preserve `size`.
+- [x] Add right-panel inspector section "文字大小" with per-item reset buttons.
+- [x] Update `SKILL.md` and editor hints.
+- [x] Write and run `tests/editor/test_size.py`, full 17-style lint, and 5-style pixel-identical check; commit on `ed-style`.
