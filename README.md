@@ -153,7 +153,7 @@ The side panel holds the click order of every element, the speaker, email, citat
 
 Colours are limited to five roles and positions snap to the grid on purpose. Edited slides stay aligned and keep passing the checks, and if you switch style later the same word takes the new style's colour for its role.
 
-**Saving.** *Save as HTML* gives a new self-contained file you can send to a co-author. *Export deck.json* gives the source back. Put that file in the project folder and run `build.py` again; images you uploaded in the editor travel inside it and are unpacked into `assets/uploads/`.
+**Saving.** Run `python3 engine/serve.py <project>` to edit with autosave to the project's `deck.json`. Each save keeps a backup in `<project>/.history/`. *Save as HTML* gives a self-contained file to share. *Export deck.json* downloads a copy. Without the local server, use *保存到 deck.json* in Chrome or Edge to choose the project file.
 
 ## PowerPoint and PDF
 

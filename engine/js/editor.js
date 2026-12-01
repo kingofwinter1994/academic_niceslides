@@ -1,5 +1,5 @@
 /* Editor. Every edit is a patch to the deck JSON followed by a re-render; the page is never the source. */
-const ED = {undo: [], redo: [], prev: 99, last: null, timer: 0};
+const ED = {undo: [], redo: [], prev: 99, last: null, timer: 0, saveTimer: 0, saveMode: '', handle: null, saving: false, dirty: false};
 const getP = (o, p) => p.split('.').reduce((a, k) => a == null ? a : a[k], o);
 const setP = (o, p, v) => { const ks = p.split('.'), k = ks.pop(); ks.reduce((a, x) => a[x], o)[k] = v; };
 const target = p => p.startsWith('@meta.') ? [LX.D.meta, p.slice(6)] : [LX.D.slides[ST.i], p];
@@ -7,7 +7,75 @@ const getText = p => { const [o, q] = target(p), v = getP(o, q); return v == nul
 const setText = (p, t) => { const [o, q] = target(p), v = getP(o, q); if (v && typeof v === 'object') v.t = t; else setP(o, q, t); };
 const getAt = p => { const v = getP(LX.D.slides[ST.i], p); return v && typeof v === 'object' ? (v.at || 0) : 0; };
 const setAt = (p, n) => { const s = LX.D.slides[ST.i], v = getP(s, p); if (typeof v === 'string') setP(s, p, {t: v, at: n}); else v.at = n; };
-function commit(fn) { ED.redo = []; ED.undo.push(JSON.stringify(LX.D)); if (ED.undo.length > 80) ED.undo.shift(); fn(); ED.dirty = true; redraw(); }
+function commit(fn) { ED.redo = []; ED.undo.push(JSON.stringify(LX.D)); if (ED.undo.length > 80) ED.undo.shift(); fn(); deckChanged(); redraw(); }
+function draftKey() {
+  const built = JSON.stringify(DATA.deck); let hash = 2166136261;
+  for (let i = 0; i < built.length; i++) hash = Math.imul(hash ^ built.charCodeAt(i), 16777619);
+  return 'academic_niceslides:draft:' + (DATA.deck.meta.short || '') + ':' + (hash >>> 0).toString(16);
+}
+function draftStore(value) { try { if (value) localStorage.setItem(draftKey(), value); else localStorage.removeItem(draftKey()); } catch (_) {} }
+function saveStatus(message, bad = false) { const chip = $('.e-save-status'); if (chip) { chip.textContent = message; chip.classList.toggle('bad', bad); } }
+function deckChanged() {
+  const value = deckJSON(); ED.dirty = value !== ED.saved;
+  draftStore(ED.dirty ? value : null);
+  if (ED.dirty) {
+    saveStatus('未保存'); clearTimeout(ED.saveTimer);
+    if (ED.saveMode === 'server' || ED.handle) ED.saveTimer = setTimeout(saveProject, 800);
+  } else saveStatus('已保存到 deck.json');
+}
+async function saveProject() {
+  if (ED.saving) { ED.saveAgain = true; return; }
+  if (ED.saveMode === 'server') {
+    const value = deckJSON(); ED.saving = true; saveStatus('保存中…');
+    try {
+      const response = await fetch('/api/save', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: value});
+      const result = await response.json(); if (!response.ok || !result.ok) throw new Error(result.error || '服务器错误');
+      ED.saved = value; ED.dirty = deckJSON() !== ED.saved;
+      if (!ED.dirty) draftStore(null);
+      saveStatus(ED.dirty ? '未保存' : '已保存到 deck.json · ' + result.saved_at);
+    } catch (error) { ED.dirty = true; saveStatus('保存失败：' + error.message, true); }
+    finally { ED.saving = false; if (ED.saveAgain || (ED.dirty && deckJSON() !== value)) { ED.saveAgain = false; clearTimeout(ED.saveTimer); ED.saveTimer = setTimeout(saveProject, 800); } }
+    return;
+  }
+  if (!ED.handle && window.showSaveFilePicker) {
+    try { ED.handle = await showSaveFilePicker({suggestedName: 'deck.json', types: [{description: 'JSON', accept: {'application/json': ['.json']}}]}); }
+    catch (error) { if (error.name !== 'AbortError') saveStatus('保存失败：' + error.message, true); return; }
+  }
+  if (ED.handle) {
+    const value = deckJSON(); saveStatus('保存中…');
+    try { const file = await ED.handle.createWritable(); await file.write(value); await file.close(); ED.saved = value; ED.dirty = deckJSON() !== ED.saved;
+      if (!ED.dirty) draftStore(null); saveStatus(ED.dirty ? '未保存' : '已保存到 deck.json · ' + new Date().toLocaleTimeString('zh-CN', {hour12: false}));
+      if (ED.dirty) { clearTimeout(ED.saveTimer); ED.saveTimer = setTimeout(saveProject, 800); }
+    } catch (error) { saveStatus('保存失败：' + error.message, true); }
+  } else if (!window.showSaveFilePicker) { save('deck.json', deckJSON(), 'application/json'); saveStatus('已下载 deck.json'); }
+}
+async function initSave() {
+  if (ED.initialized) {
+    if (ED.saveMode !== 'server') $('.e-project-save').hidden = false;
+    saveStatus(ED.dirty ? '未保存' : ED.saveMode === 'server' ? '已连接项目' : '未连接项目');
+    return;
+  }
+  ED.initialized = true;
+  ED.saved = deckJSON();
+  try { const draft = localStorage.getItem(draftKey());
+    if (draft && draft !== ED.saved) {
+      const bar = $('.e-draft'); bar.hidden = false;
+      bar.querySelector('[data-d="restore"]').onclick = () => { try { const value = JSON.parse(draft); if (!value.meta || !Array.isArray(value.slides) || !value.slides.length) throw Error();
+        for (const [key, uri] of Object.entries(value.uploads || {})) {
+          const im = new Image(), v = '--img' + Object.keys(LX.IMG).length;
+          LX.IMG[key] = {uri, w: 0, h: 0, v}; document.documentElement.style.setProperty(v, `url(${uri})`);
+          im.onload = () => { LX.IMG[key].w = im.naturalWidth; LX.IMG[key].h = im.naturalHeight; if (ST.mode === 'edit') redraw(); }; im.src = uri;
+        }
+        delete value.uploads; LX.D = value; ED.undo = []; ED.redo = []; bar.hidden = true; deckChanged(); redraw(); } catch (_) { saveStatus('恢复失败：草稿无效', true); } };
+      bar.querySelector('[data-d="discard"]').onclick = () => { draftStore(null); bar.hidden = true; };
+    }
+  } catch (_) {}
+  if (location.protocol.startsWith('http')) {
+    try { const response = await fetch('/api/ping'); const result = await response.json(); if (response.ok && result.ok) ED.saveMode = 'server'; } catch (_) {}
+  }
+  if (ED.saveMode === 'server') { saveStatus(ED.dirty ? '未保存' : '已连接项目'); if (ED.dirty) ED.saveTimer = setTimeout(saveProject, 800); }
+  else { $('.e-project-save').hidden = false; saveStatus('未连接项目'); }
+}
 const plain = t => String(t || '').replace(/\{(\w+)\}/g, (_, k) => LX.F[k] ? LX.F[k].text : k).replace(/\[[abcems]\|([^\]]+)\]/g, '$1');
 function describe(p) {
   const s = LX.D.slides[ST.i], v = getP(s, p), cut = t => t.length > 34 ? t.slice(0, 33) + '…' : t;
@@ -19,20 +87,22 @@ function describe(p) {
 function edit() {
   ST.mode = 'edit'; document.body.className = 'edit'; if (ED.prev == null) ED.prev = 99;
   ui.innerHTML = `<div class="e-top"><b>academic_niceslides 编辑</b><button data-a="present">放映</button><button data-a="gallery">全部风格</button><button data-a="undo">撤销</button><button data-a="redo">重做</button>
-<span class="e-sp"></span><span class="e-lint"></span><button data-a="html" class="pri">保存为 HTML</button><button data-a="json">导出 deck.json</button><button data-a="copy">复制 JSON</button><button data-a="pdf">打印成 PDF</button></div>
+<span class="e-sp"></span><span class="e-lint"></span><span class="e-save-status"></span><button data-a="project-save" class="e-project-save" hidden>保存到 deck.json</button><button data-a="html" class="pri">保存为 HTML</button><button data-a="json">导出 deck.json</button><button data-a="copy">复制 JSON</button><button data-a="pdf">打印成 PDF</button></div>
+<div class="e-draft" hidden>发现上次没保存的修改：<button data-d="restore">恢复</button><button data-d="discard">丢弃</button></div>
 <aside class="e-list"></aside><aside class="e-insp"></aside><div class="e-scrub"></div><div id="e-tb"></div><div id="e-gut"><i></i></div><div id="lx-lintbox"></div>`;
   $('.e-top').onclick = e => { const a = e.target.dataset.a; if (!a) return;
     if (a === 'present') present(ST.i, 0); else if (a === 'gallery') gallery();
-    else if (a === 'undo') { if (ED.undo.length) { ED.redo.push(JSON.stringify(LX.D)); LX.D = JSON.parse(ED.undo.pop()); redraw(); } }
-    else if (a === 'redo') { if (ED.redo.length) { ED.undo.push(JSON.stringify(LX.D)); LX.D = JSON.parse(ED.redo.pop()); redraw(); } }
+    else if (a === 'undo') { if (ED.undo.length) { ED.redo.push(JSON.stringify(LX.D)); LX.D = JSON.parse(ED.undo.pop()); deckChanged(); redraw(); } }
+    else if (a === 'redo') { if (ED.redo.length) { ED.undo.push(JSON.stringify(LX.D)); LX.D = JSON.parse(ED.redo.pop()); deckChanged(); redraw(); } }
+    else if (a === 'project-save') saveProject();
     else if (a === 'html') save(LX.D.meta.short.replace(/[^\w一-鿿]+/g, '-') + '.html', fileHTML(), 'text/html');
     else if (a === 'json') save('deck.json', deckJSON(), 'application/json');
     else if (a === 'copy') navigator.clipboard.writeText(deckJSON()).then(() => toast('已复制 deck.json 的内容'), () => toast('浏览器拒绝了复制'));
     else if (a === 'pdf') { staticMode('expand'); setTimeout(() => { try { print(); } catch (_) {} edit(); }, 300); } };
-  redraw();
+  redraw(); initSave();
 }
 function save(name, text, type) {
-  try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; document.body.appendChild(a); a.click(); a.remove(); ED.dirty = false;
+  try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; document.body.appendChild(a); a.click(); a.remove();
     toast('已保存 ' + name + '。如果没有开始下载，请用“复制 JSON”。'); } catch (_) { toast('这个环境不能下载文件，请用“复制 JSON”。'); }
 }
 function fileHTML() {
@@ -307,7 +377,9 @@ function bindPanels(insp, s) {
     if (b.dataset.l === 'del') commit(() => m.logos.splice(k, 1)); });
   const lr = $('.e-layrow', insp); if (lr) lr.onclick = e => { const f = (e.target.closest('[data-f]') || {}).dataset?.f; if (f) layoutAct(s, f); };
 }
-addEventListener('keydown', e => { if (ST.mode !== 'edit' || ED.editing || e.target.closest('input,textarea,select')) return;
+addEventListener('keydown', e => { if (ST.mode !== 'edit') return;
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveProject(); return; }
+  if (ED.editing || e.target.closest('input,textarea,select')) return;
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); $(`[data-a="${e.shiftKey ? 'redo' : 'undo'}"]`).click(); }
   else if (e.key === 'Escape') hideTB(); else if (e.key === 'ArrowDown' || e.key === 'PageDown') { if (ST.i < LX.D.slides.length - 1) { ST.i++; ED.prev = 99; redraw(); } }
   else if (e.key === 'ArrowUp' || e.key === 'PageUp') { if (ST.i > 0) { ST.i--; ED.prev = 99; redraw(); } } });

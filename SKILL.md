@@ -83,6 +83,8 @@ Keep two rules in mind:
 
 ## After delivery
 
+For project edits, run `python3 $LIB/engine/serve.py <project>`. The editor autosaves to `deck.json` and keeps backups in `<project>/.history/`.
+
 - The user sends back an edited `deck.json` (exported from the editor): put it in the project, lint, rebuild. Never overwrite it with your earlier version.
   Keep a copy of the current file first, then compare the two. Change only what the user changed or marked.
 - A line that starts with `改：` or `Edit:` in a slide's `say` is a change request for that slide. Do it, then remove the line.
