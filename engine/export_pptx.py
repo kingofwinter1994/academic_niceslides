@@ -20,7 +20,7 @@ COLLECT = r"""
   const sel = 'h1,h2,p,li>span,figcaption,td,th,footer .who>span,footer .byline,footer .sec,footer .pg,footer .citeline,.secnav span,svg.chart text';
   for (const el of sl.querySelectorAll(sel)) { if (!el.getClientRects().length) continue; const cs = getComputedStyle(el), svg = !!el.closest('svg');
     const runs = [], w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let nd;
-    const hard = !svg && (el.matches('h1,h2') || !!el.querySelector('.k')), lh0 = cs.lineHeight === 'normal' ? parseFloat(cs.fontSize) * 1.2 : parseFloat(cs.lineHeight); let lastTop = null;
+    const hard = !svg && (el.matches('h1,h2') || !!el.querySelector('.k,br')), lh0 = cs.lineHeight === 'normal' ? parseFloat(cs.fontSize) * 1.2 : parseFloat(cs.lineHeight); let lastTop = null;
     while (nd = w.nextNode()) { const p = nd.parentElement, s = getComputedStyle(p); if (s.display === 'none') continue; let t = nd.textContent.replace(/\s+/g, ' '); if (!t) continue;
       if (hard) { const raw = nd.textContent, parts = []; let m, re = /\S+/g, first = true;   // keep the designed line breaks: titles are balanced and highlights are painted underneath
         re = /[\u3400-\u9fff\uf900-\ufaff]|[^\s\-\u3400-\u9fff\uf900-\ufaff]*-|[^\s\-\u3400-\u9fff\uf900-\ufaff]+/g; let prevEnd = 0;   // split at spaces, after hyphens (browsers break "African-American" there) and at every CJK character
@@ -29,7 +29,7 @@ COLLECT = r"""
           parts.push((nl ? '\n' : gap) + m[0]); prevEnd = m.index + m[0].length; first = false; }
         t = parts.join('') + (/\s$/.test(raw) ? ' ' : ''); if (!t.trim()) continue; }
       const ul = /underline/.test(s.textDecorationLine) || !!p.closest('.k') && /underline/.test(getComputedStyle(p.closest('.k')).textDecorationLine);
-      runs.push({t, c: rgb(svg ? s.fill : s.color), b: parseInt(s.fontWeight) >= 600, i: s.fontStyle === 'italic', u: ul}); }
+      runs.push({t, c: rgb(svg ? s.fill : s.color), b: parseInt(s.fontWeight) >= 600, i: s.fontStyle === 'italic', u: ul, fs: parseFloat(s.fontSize)}); }
     if (!runs.length || !runs.map(r => r.t).join('').trim()) continue;
     runs[0].t = runs[0].t.replace(/^\s+/, ''); runs[runs.length - 1].t = runs[runs.length - 1].t.replace(/\s+$/, '');
     let b = el.getBoundingClientRect(), x = b.left, y = b.top, bw = b.width, bh = b.height;
@@ -89,7 +89,7 @@ def textbox(sl, t):
             if seg: segs.append({**r, "t": seg})
     for r in segs:
         if r is None: p.add_line_break(); continue
-        run = p.add_run(); run.text = r["t"]; f = run.font; f.name = t["fam"]; f.size = Pt(round(t["fs"]/2, 1)); f.bold = r["b"]; f.italic = r["i"]; f.underline = True if r["u"] else None
+        run = p.add_run(); run.text = r["t"]; f = run.font; f.name = t["fam"]; f.size = Pt(round((r.get("fs") or t["fs"])/2, 1)); f.bold = r["b"]; f.italic = r["i"]; f.underline = True if r["u"] else None
         f.color.rgb = RGBColor(*[int(v) for v in r["c"]]); rPr = run._r.get_or_add_rPr()
         if t["ls"]: rPr.set("spc", str(int(round(t["ls"]*50))))
         for tag in ("a:ea", "a:cs"): e = etree.SubElement(rPr, qn(tag)); e.set("typeface", t["fam"])
