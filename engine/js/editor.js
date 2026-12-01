@@ -214,7 +214,8 @@ function editText(elm, ev) {
       if (f === 'up' && k > 0) [A[k - 1], A[k]] = [A[k], A[k - 1]]; else if (f === 'down' && k < A.length - 1) [A[k + 1], A[k]] = [A[k], A[k + 1]];
       else if (f === 'dup') A.splice(k + 1, 0, JSON.parse(JSON.stringify(A[k]))); else if (f === 'add') A.splice(k + 1, 0, {t: 'New paragraph: write a complete sentence here.', at: (A[k] && A[k].at) || 0});
       else if (f === 'del') { if (A.length > 1 || arr === 'notes') A.splice(k, 1); else toast('至少保留一项'); } ED.prev = 99; }); };
-  elm.onkeydown = k => { if (k.key === 'Enter' && k.shiftKey) { k.preventDefault(); document.execCommand('insertLineBreak'); } else if (k.key === 'Enter') { k.preventDefault(); finishText(true); } else if (k.key === 'Escape') finishText(false);
+  elm.onkeydown = k => { if (k.isComposing || k.keyCode === 229) return;  // IME (pinyin etc.) uses Enter to confirm a word
+    if (k.key === 'Enter' && k.shiftKey) { k.preventDefault(); document.execCommand('insertLineBreak'); } else if (k.key === 'Enter') { k.preventDefault(); finishText(true); } else if (k.key === 'Escape') finishText(false);
     else if ((k.metaKey || k.ctrlKey) && k.key.toLowerCase() === 'b') { k.preventDefault(); fmt(elm, 's'); }
     else if ((k.metaKey || k.ctrlKey) && ['i', 'u'].includes(k.key.toLowerCase())) k.preventDefault(); };
   elm.onpaste = e => { e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData.getData('text/plain') || '').replace(/\s+/g, ' ')); };
@@ -226,7 +227,7 @@ function editLabel(node) {
 <p class="e-hint">${arr ? '用 “ / ” 分行。' : ''}数字只能从“插入数字”里选，会写成 {名字}。</p><div class="e-tbx"></div>`;
   placeTB(node.getBoundingClientRect()); const inp = $('.e-lin', tb); inp.focus(); inp.select();
   const done = () => { const t = inp.value.trim(); if (!t) return hideTB(); commit(() => setP(s, p, arr ? t.split(/\s*\/\s*/) : t)); };
-  inp.onkeydown = e => { if (e.key === 'Enter') done(); if (e.key === 'Escape') hideTB(); };
+  inp.onkeydown = e => { if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Enter') done(); if (e.key === 'Escape') hideTB(); };
   tb.onclick = e => { const f = (e.target.closest('[data-f]') || {}).dataset?.f; if (f === 'ok') done();
     if (f === 'num') { const x = $('.e-tbx', tb); x.innerHTML = factPicker(); bindFactPicker(x, k => { inp.setRangeText(`{${k}}`, inp.selectionStart, inp.selectionEnd, 'end'); inp.focus(); }); placeTB(node.getBoundingClientRect()); } };
   tb.onmousedown = null;
