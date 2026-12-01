@@ -88,7 +88,7 @@ ${identityPanel()}${layoutPanel(s)}<details open><summary>风格</summary><label
     if (f && document.contains(f)) { if (f.isContentEditable) document.execCommand('insertText', false, tok); else { f.setRangeText(tok, f.selectionStart, f.selectionEnd, 'end'); } }
     else navigator.clipboard.writeText(tok).then(() => toast('已复制 ' + tok), () => {}); };
   $$('.e-form [data-f]', insp).forEach(f => { f.onfocus = () => ED.last = f; f.onchange = () => commit(() => { const old = getP(s, f.dataset.f);
-    setP(s, f.dataset.f, f.type === 'checkbox' ? f.checked : typeof old === 'number' ? +f.value : Array.isArray(old) ? f.value.split(',').map(x => isNaN(+x) || x.trim() === '' ? x.trim() : +x) : f.value); }); });
+    setP(s, f.dataset.f, f.type === 'checkbox' ? f.checked : typeof old === 'number' ? +f.value : Array.isArray(old) ? f.value.split(',').map((x, i) => typeof old[i] === 'number' && x.trim() !== '' && !isNaN(+x) ? +x : x.trim()) : f.value); }); });
   const fb = $('.e-fig', insp); if (fb) fb.onclick = figureEditor;
   bindPanels(insp, s);
   const gb = $('.e-gap', insp), sb = $('.e-sig', insp), nx = () => Math.min(4, +cur.dataset.steps + 1);
@@ -158,7 +158,7 @@ function pickImage(cb) { const i = document.createElement('input'); i.type = 'fi
 /* markup <-> page: the page shows formatted text; on leaving, the DOM is turned back into deck markup */
 function ser(n) { let o = '';
   for (const c of n.childNodes) {
-    if (c.nodeType === 3) { o += c.textContent.replace(/[\[\]|]/g, ''); continue; } if (c.nodeType !== 1) continue;
+    if (c.nodeType === 3) { o += c.textContent; continue; } if (c.nodeType !== 1) continue;
     if (c.dataset.fact) o += `{${c.dataset.fact}}`; else if (c.classList.contains('cite')) o += `[c|${c.textContent}]`;
     else if (c.classList.contains('k')) { const k = ['s', 'a', 'b', 'e', 'm'].find(x => c.classList.contains(x)), t = ser(c); o += t.trim() && k ? `[${k}|${t}]` : t; }
     else if (c.tagName === 'BR') o += '\n'; else o += ser(c); }
@@ -190,7 +190,7 @@ addEventListener('pointerdown', e => { if (ST.mode !== 'edit' || !ED.editing) re
   if (tp) { const n = $(`#stage .slide.cur [data-path="${tp.dataset.path}"]`); if (n) { e.preventDefault(); editText(n, {clientX: e.clientX, clientY: e.clientY}); } } }, true);
 document.addEventListener('selectionchange', () => { const el = ED.editing, sel = getSelection(); if (el && sel.rangeCount && el.contains(sel.getRangeAt(0).commonAncestorContainer)) ED.range = sel.getRangeAt(0).cloneRange(); });
 function finishText(keep, then) { const elm = ED.editing; if (!elm) return; ED.editing = null; const p = elm.dataset.path, src = getText(p);
-  const t = ser(elm).split('\n').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');  // keep the author's line breaks
+  const t = ser(elm);  // keep the author's spaces and line breaks
   if (then) return commit(() => { if (keep && t !== src) setText(p, t); then(); });
   if (keep && t !== src) commit(() => setText(p, t)); else redraw(); }
 function editText(elm, ev) {
