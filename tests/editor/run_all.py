@@ -29,6 +29,7 @@ async def js(page, expr, arg=None):
 
 
 async def reset(page):
+    await page.goto('about:blank')  # same-URL goto keeps the old page; force a fresh load
     await page.goto(URL)
     await page.wait_for_selector('.e-insp .e-style')
     await js(page, "() => { ED.dirty = false; clearTimeout(ED.timer); }")
