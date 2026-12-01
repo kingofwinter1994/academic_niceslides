@@ -38,7 +38,8 @@ def add(rel):
 for l in D["meta"].get("logos", []): add(l.get("file")); add(l.get("dark"))
 if D["meta"].get("anchor", {}).get("src"): add(D["meta"]["anchor"]["src"])
 for s in D["slides"]:
-    if "figure" in s: add(s["figure"]["src"])
+    if "figure" in s:
+        add(s["figure"]["src"]); [add(ly["src"]) for ly in s["figure"].get("layers", [])]
 if D["meta"].get("link"):
     import segno
     IMG["__qr"] = {"uri": segno.make(D["meta"]["link"], error="m").svg_data_uri(scale=8, border=1, dark="#000", light="#fff"), "w": 0, "h": 0}

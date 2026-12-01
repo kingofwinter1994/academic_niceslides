@@ -106,7 +106,9 @@ function paperfig(fg, st, k = 8) {
   if (fg.focus) { const [fx, fy, fw, fh] = fg.focus.box, z = Math.min(W / (fw * w0), H / (fh * h0)); scale = s0 * z;
     style += `--zs:${z.toFixed(4)};--zx:${((W - fw * w0 * z) / 2 - ox - fx * w0 * z).toFixed(1)}px;--zy:${((H - fh * h0 * z) / 2 - oy - fy * h0 * z).toFixed(1)}px;--clip:inset(${(fy * 100).toFixed(2)}% ${((1 - fx - fw) * 100).toFixed(2)}% ${((1 - fy - fh) * 100).toFixed(2)}% ${(fx * 100).toFixed(2)}%)`;
     zoom = ` data-zoom="${fg.focus.at || 1}"${sp('figure.focus')}`; kids += `<div class="mark" style="${box(fg.focus.box)}"></div>`; }
-  return `<div class="pf" data-asset="figure" style="width:${W}px;height:${H}px" data-source="${esc(fg.source || '')}" data-textpx="${fg.text_px || 0}" data-scale="${scale.toFixed(4)}"><div class="pf-img"${zoom} style="${style}">${kids}</div></div>`;
+  // layers: same-size images stacked on the figure, each revealed on its click (e.g. reference group first, then the other groups, then highlights); they follow the focus zoom
+  const layers = (fg.layers || []).map((ly, k) => { const li = LX.IMG[ly.src]; return li ? `<div class="pf-img pf-layer"${step(ly.at || 1)}${fg.focus ? ` data-zoom="${fg.focus.at || 1}"` : ''}${sp(`figure.layers.${k}`)} style="${style.split(`var(${im.v})`).join(`var(${li.v})`)}"></div>` : ''; }).join('');
+  return `<div class="pf" data-asset="figure" style="width:${W}px;height:${H}px" data-source="${esc(fg.source || '')}" data-textpx="${fg.text_px || 0}" data-scale="${scale.toFixed(4)}"><div class="pf-img"${zoom} style="${style}">${kids}</div>${layers}</div>`;
 }
 /* A band of bars computed from the deck's own registered numbers: the same talk always gets the same band,
    a different talk a different one. It is an identity mark, not a chart; styles may show it and use it as progress. */
