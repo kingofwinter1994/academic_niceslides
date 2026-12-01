@@ -2,6 +2,7 @@
 """Browser checks for the built in-page editor. Run after engine/build.py."""
 import asyncio
 import json
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -60,6 +61,14 @@ async def replace_word(page, old, new):
     await js(page, '''({old,nu}) => { const e=ED.editing; const w=document.createTreeWalker(e,NodeFilter.SHOW_TEXT);
       let n; while (n=w.nextNode()) { const at=n.textContent.indexOf(old); if(at>=0) {
         n.replaceData(at, old.length, nu); return; } } throw Error('word absent: '+old); }''', {'old': old, 'nu': new})
+
+
+async def replace_title_word(page):
+    source = await js(page, '() => getText("title")')
+    visible = await js(page, '() => ED.editing.textContent')
+    word = next((w for w in re.findall(r'[A-Za-z]{4,}', source) if w in visible), None)
+    assert word, f'no editable word in title: {source!r}'
+    await replace_word(page, word, 'Changed')
 
 
 @case('01 round-trip all styles and paths')
@@ -152,7 +161,7 @@ async def insert_fact(page):
 async def undo_redo(page):
     before = await data(page)
     await edit_path(page, 'title')
-    await replace_word(page, 'Same', 'New')
+    await replace_title_word(page)
     await finish(page)
     after = await data(page)
     assert after != before
@@ -194,7 +203,8 @@ async def labels(page):
         if not paths: continue
         for path in paths[:2]:
             before = await js(page, '(p) => getP(LX.D.slides[ST.i],p)', path)
-            await js(page, '''(p) => document.querySelector('#stage .slide.cur [data-lpath="'+p+'"]').click()''', path)
+            await js(page, '''(p) => document.querySelector('#stage .slide.cur [data-lpath="'+p+'"]')
+              .dispatchEvent(new MouseEvent('click', {bubbles:true}))''', path)
             value = 'New / second' if isinstance(before, list) else 'New label'
             await page.locator('#e-tb .e-lin').fill(value)
             await page.locator('#e-tb [data-f="ok"]').click()
@@ -202,7 +212,8 @@ async def labels(page):
             assert actual == (['New', 'second'] if isinstance(before, list) else 'New label'), (path, actual)
     await slide(page, 2)
     array_path = 'chart.bars.0.label'
-    await js(page, '''(p) => document.querySelector('#stage .slide.cur [data-lpath="'+p+'"]').click()''', array_path)
+    await js(page, '''(p) => document.querySelector('#stage .slide.cur [data-lpath="'+p+'"]')
+      .dispatchEvent(new MouseEvent('click', {bubbles:true}))''', array_path)
     await page.locator('#e-tb .e-lin').fill('first / second')
     await page.locator('#e-tb [data-f="ok"]').click()
     assert await js(page, '(p) => getP(LX.D.slides[ST.i],p)', array_path) == ['first', 'second']
@@ -213,15 +224,22 @@ async def inspector(page):
     await slide(page, 2)
     num = 'chart.ymax'
     arr = await js(page, '''() => { const s=LX.D.slides[ST.i]; return [...document.querySelectorAll('.e-form [data-f]')]
-      .map(e=>e.dataset.f).find(p=>Array.isArray(getP(s,p))); }''')
+      .map(e=>e.dataset.f).find(p=>Array.isArray(getP(s,p)) && getP(s,p).every(x=>typeof x==='number')); }''')
     assert num and arr, (num, arr)
+    async def open_field(path):
+        await js(page, '''(p) => { const f=document.querySelector('.e-form [data-f="'+p+'"]');
+          if (!f) throw Error('field absent: '+p);
+          for (let d=f.closest('details'); d; d=d.parentElement.closest('details')) d.open=true; }''', path)
+    await open_field(num)
     await page.locator(f'.e-form [data-f="{num}"]').fill('123')
     await page.locator(f'.e-form [data-f="{num}"]').dispatch_event('change')
     assert await js(page, '(p) => getP(LX.D.slides[ST.i],p)', num) == 123
+    await open_field(arr)
     await page.locator(f'.e-form [data-f="{arr}"]').fill('1, 2')
     await page.locator(f'.e-form [data-f="{arr}"]').dispatch_event('change')
     assert await js(page, '(p) => getP(LX.D.slides[ST.i],p)', arr) == [1, 2]
     label = 'chart.bars.0.label'
+    await open_field(label)
     await page.locator(f'.e-form [data-f="{label}"]').fill('2024, 2025')
     await page.locator(f'.e-form [data-f="{label}"]').dispatch_event('change')
     assert await js(page, '(p) => getP(LX.D.slides[ST.i],p)', label) == ['2024', '2025']
@@ -242,7 +260,7 @@ async def step_order(page):
 @case('10 saved HTML reopens with exact deck')
 async def html_round_trip(page, context):
     await edit_path(page, 'title')
-    await replace_word(page, 'Same', 'New')
+    await replace_title_word(page)
     await finish(page)
     wanted, html = await js(page, '() => [JSON.stringify(LX.D), fileHTML()]')
     with tempfile.TemporaryDirectory() as d:
@@ -268,24 +286,43 @@ async def ime(page):
 
 @case('12 multiline plain-text paste into bullet')
 async def paste(page):
-    await slide(page, 2)
-    await seed(page, 2, 'notes.0', 'start')
-    await edit_path(page, 'notes.0')
-    await js(page, '''() => { const e=new Event('paste',{bubbles:true,cancelable:true});
-      Object.defineProperty(e,'clipboardData',{value:{getData:()=> 'first\\nsecond'}}); ED.editing.dispatchEvent(e); }''')
-    await finish(page)
-    assert await js(page, '() => getText("notes.0")') == 'startfirst\nsecond'
+    for pasted, expected in [('first\nsecond', 'startfirst\nsecond'),
+                             ('first \t second\n\n third', 'startfirst second\n\n third')]:
+        await slide(page, 2)
+        await seed(page, 2, 'notes.0', 'start')
+        await edit_path(page, 'notes.0')
+        await js(page, '''(text) => { const e=new Event('paste',{bubbles:true,cancelable:true});
+          Object.defineProperty(e,'clipboardData',{value:{getData:()=> text}}); ED.editing.dispatchEvent(e); }''', pasted)
+        await finish(page)
+        assert await js(page, '() => getText("notes.0")') == expected
+
+
+@case('15 typed spaces are ordinary; source nonbreaking spaces survive')
+async def typed_spaces(page):
+    for source in ['first', 'a\u00a0b']:
+        await seed(page, 0, 'title', source)
+        await edit_path(page, 'title')
+        await js(page, '''() => { const r=document.createRange(); r.selectNodeContents(ED.editing);
+          r.collapse(false); const s=getSelection(); s.removeAllRanges(); s.addRange(r); }''')
+        await page.keyboard.type(' ')
+        await finish(page)
+        assert await js(page, '() => LX.D.slides[0].title') == source + ' '
 
 
 @case('14 partial formatting keeps adjacent colour')
 async def partial_format(page):
-    await seed(page, 0, 'title', '[a|two words]')
-    await edit_path(page, 'title')
-    await js(page, '''() => { const n=ED.editing.querySelector('.k').firstChild,r=document.createRange();
-      r.setStart(n,0);r.setEnd(n,3);const s=getSelection();s.removeAllRanges();s.addRange(r); }''')
-    await page.locator('#e-tb [data-f="s"]').click()
-    await finish(page)
-    assert await js(page, '() => LX.D.slides[0].title') == '[s|two] [a|words]'
+    for source, start, end, expected in [
+        ('[a|two words]', 0, 3, '[s|two] [a|words]'),
+        ('[a|one two three]', 4, 7, '[a|one] [s|two] [a|three]'),
+    ]:
+        await seed(page, 0, 'title', source)
+        await edit_path(page, 'title')
+        await js(page, '''({start,end}) => { const n=ED.editing.querySelector('.k').firstChild,r=document.createRange();
+          r.setStart(n,start);r.setEnd(n,end);const s=getSelection();s.removeAllRanges();s.addRange(r); }''',
+                 {'start': start, 'end': end})
+        await page.locator('#e-tb [data-f="s"]').click()
+        await finish(page)
+        assert await js(page, '() => LX.D.slides[0].title') == expected
 
 
 @case('13 no page or console errors')

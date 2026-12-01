@@ -1,8 +1,8 @@
 # Editor bug list
 
-Browser status on this worktree: **not executed**. `engine/chrome.py` selected `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`; Playwright reported `TargetClosedError` after the browser exited with `SIGABRT`. The findings below come from code reading. The coordinator must run `python3 tests/editor/run_all.py` outside this sandbox to confirm them.
+Browser status: the coordinator ran commit `103081f` outside the sandbox: 8 passed, 6 failed. Cases 05, 07, 08, and 10 had harness errors; cases 12 and 14 exposed B4 and B5. This worktree now contains uncommitted follow-up fixes. Chrome still closes during launch inside the sandbox, so the new browser results are pending.
 
-## Fixed in this worktree, browser confirmation pending
+## Fixed in commit 103081f, browser confirmed for cases 01-04, 06, 09, 11, and 13
 
 ### B1. Literal brackets and pipes disappear
 
@@ -10,7 +10,7 @@ Browser status on this worktree: **not executed**. `engine/chrome.py` selected `
 - Observed from code: `ser()` removed every `[`, `]`, and `|` from text nodes.
 - Expected: The JSON string stays byte-for-byte unchanged.
 - Root cause: `ser()`, `engine/js/editor.js:161`, used `.replace(/[\[\]|]/g, '')`.
-- Fix: Preserve text-node content verbatim. This is currently an uncommitted edit because Git cannot create `index.lock` in the linked worktree metadata.
+- Fix: Preserve text-node content verbatim.
 
 ### B2. Spaces and empty lines disappear
 
@@ -18,7 +18,7 @@ Browser status on this worktree: **not executed**. `engine/chrome.py` selected `
 - Observed from code: `finishText()` compressed whitespace, trimmed each line, and removed empty lines.
 - Expected: Untouched whitespace remains in the JSON string.
 - Root cause: `finishText()`, `engine/js/editor.js:193`, applied `replace(/\s+/g, ' ')`, `trim()`, and `filter(Boolean)`.
-- Fix: Use `ser(elm)` directly. Browser confirmation and a commit remain pending.
+- Fix: Use `ser(elm)` directly. This follow-up normalizes new U+00A0 spaces from Chrome while keeping U+00A0 matched in the source; case 15 still needs a browser run.
 
 ### B3. Inspector changes numeric-looking string labels into numbers
 
@@ -26,9 +26,9 @@ Browser status on this worktree: **not executed**. `engine/chrome.py` selected `
 - Observed from code: The handler converted both entries to JSON numbers.
 - Expected: The array remains an array of strings. Numeric arrays, such as `chart.ticks`, remain numeric.
 - Root cause: inspector form `onchange`, `engine/js/editor.js:90-91`, parsed every numeric-looking array entry without checking its original type.
-- Fix: Convert an entry only if its old entry was a number. Browser confirmation and a commit remain pending.
+- Fix: Convert an entry only if its old entry was a number. Case 08 must be rerun after opening its closed inspector panel.
 
-## Open
+## Fixed in uncommitted follow-up, browser confirmation pending
 
 ### B4. Multiline paste loses line breaks
 
@@ -36,7 +36,7 @@ Browser status on this worktree: **not executed**. `engine/chrome.py` selected `
 - Observed from code: The paste handler replaces all whitespace with a single space before insertion.
 - Expected: The bullet contains a line break and preserves it in JSON.
 - Root cause: `editText()` paste handler, `engine/js/editor.js:221`, calls `.replace(/\s+/g, ' ')`.
-- Proposed fix: Insert plain text with newline handling, then serialize each inserted line as `\n`. This is outside the permitted isolated functions and needs browser checks for contenteditable block nodes.
+- Fix: Insert text nodes and a `<br>` for each newline. Collapse whitespace inside each line. Case 12 also checks a blank line and repeated whitespace.
 
 ### B5. Formatting a word inside a longer formatted span expands the selection
 
@@ -44,10 +44,10 @@ Browser status on this worktree: **not executed**. `engine/chrome.py` selected `
 - Observed from code: `fmt()` expands the selection to the whole `.k` element before extracting it.
 - Expected: Only `two` gets the new format; `words` keeps its old format.
 - Root cause: `fmt()`, `engine/js/editor.js:168-169`, moves the range to the boundaries of `ks` and `ke`.
-- Proposed fix: Split the existing formatted node at the range boundaries, then apply the new kind to the selected fragment. Verify nested and adjacent markup before merging this larger change.
+- Fix: Extract only the selected fragment, split the old formatted span, and keep the unselected pieces in their old kind. Case 14 checks a selection at the start and in the middle.
 
 ## Run status
 
-- Baseline pass/fail: **unknown / unknown**; Chrome failed before case 01.
-- After edits pass/fail: **unknown / unknown**; Chrome still fails at launch.
-- Python syntax and JavaScript syntax checks pass. The build succeeds. `engine/lint.py` cannot run because it uses the same Chrome launcher.
+- Coordinator run of `103081f`: **8 passed, 6 failed**.
+- Follow-up run inside sandbox: Chrome launch blocked; new pass/fail pending outside sandbox.
+- Run `python3 engine/build.py examples/resume` and `python3 tests/editor/run_all.py` outside the sandbox to check this follow-up.
