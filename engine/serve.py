@@ -60,8 +60,25 @@ def atomic_json(path, deck):
     os.replace(temp, path)
 
 
+BACKUP_EVERY = 120  # seconds; autosave runs often, so keep one backup per two minutes at most
+
+
 def handler_for(project, style):
     save_lock = threading.Lock()
+    rebuild = {"timer": None}
+
+    def later_build():
+        # rebuild out/deck.html in the background so a save returns at once
+        if rebuild["timer"]:
+            rebuild["timer"].cancel()
+        def run():
+            try:
+                build(project, style)
+            except Exception as exc:
+                print("build failed:", exc, flush=True)
+        rebuild["timer"] = threading.Timer(2.0, run)
+        rebuild["timer"].daemon = True
+        rebuild["timer"].start()
 
     class Handler(BaseHTTPRequestHandler):
         def valid_source(self):
@@ -132,20 +149,22 @@ def handler_for(project, style):
             original = project / "deck.json"
             history = project / ".history"
             history.mkdir(exist_ok=True)
-            stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-            backup = history / f"deck-{stamp}.json"
-            count = 1
-            while backup.exists():
-                backup = history / f"deck-{stamp}-{count}.json"
-                count += 1
-            backup.write_bytes(original.read_bytes())
+            last = max((f.stat().st_mtime for f in history.glob("deck-*.json")), default=0)
+            if datetime.now().timestamp() - last >= BACKUP_EVERY:
+                stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+                backup = history / f"deck-{stamp}.json"
+                count = 1
+                while backup.exists():
+                    backup = history / f"deck-{stamp}-{count}.json"
+                    count += 1
+                backup.write_bytes(original.read_bytes())
             if files:
                 uploads_dir = project / "assets/uploads"
                 uploads_dir.mkdir(parents=True, exist_ok=True)
                 for name, data in files.items():
                     (uploads_dir / name).write_bytes(data)
             atomic_json(original, deck)
-            build(project, style)
+            later_build()
 
     return Handler
 
