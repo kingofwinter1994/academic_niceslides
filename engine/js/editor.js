@@ -161,7 +161,7 @@ function ser(n) { let o = '';
     if (c.nodeType === 3) { o += c.textContent.replace(/[\[\]|]/g, ''); continue; } if (c.nodeType !== 1) continue;
     if (c.dataset.fact) o += `{${c.dataset.fact}}`; else if (c.classList.contains('cite')) o += `[c|${c.textContent}]`;
     else if (c.classList.contains('k')) { const k = ['s', 'a', 'b', 'e', 'm'].find(x => c.classList.contains(x)), t = ser(c); o += t.trim() && k ? `[${k}|${t}]` : t; }
-    else if (c.tagName === 'BR') o += ' '; else o += ser(c); }
+    else if (c.tagName === 'BR') o += '\n'; else o += ser(c); }
   return o; }
 function fmt(elm, kind) {
   const sel = getSelection(); if (!sel.rangeCount) return; const r = sel.getRangeAt(0); if (!elm.contains(r.commonAncestorContainer)) return;
@@ -190,7 +190,7 @@ addEventListener('pointerdown', e => { if (ST.mode !== 'edit' || !ED.editing) re
   if (tp) { const n = $(`#stage .slide.cur [data-path="${tp.dataset.path}"]`); if (n) { e.preventDefault(); editText(n, {clientX: e.clientX, clientY: e.clientY}); } } }, true);
 document.addEventListener('selectionchange', () => { const el = ED.editing, sel = getSelection(); if (el && sel.rangeCount && el.contains(sel.getRangeAt(0).commonAncestorContainer)) ED.range = sel.getRangeAt(0).cloneRange(); });
 function finishText(keep, then) { const elm = ED.editing; if (!elm) return; ED.editing = null; const p = elm.dataset.path, src = getText(p);
-  const t = ser(elm).replace(/\s+/g, ' ').trim();
+  const t = ser(elm).split('\n').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');  // keep the author's line breaks
   if (then) return commit(() => { if (keep && t !== src) setText(p, t); then(); });
   if (keep && t !== src) commit(() => setText(p, t)); else redraw(); }
 function editText(elm, ev) {
@@ -200,7 +200,7 @@ function editText(elm, ev) {
   if (!r || !elm.contains(r.startContainer)) { r = document.createRange(); r.selectNodeContents(elm); r.collapse(false); } sel.removeAllRanges(); sel.addRange(r); ED.range = r.cloneRange();
   const tb = $('#e-tb'); tb.className = 'txt';
   tb.innerHTML = KINDS.map(([k, n]) => `<button data-f="${k}" title="${n}" class="sw${k === 's' ? ' bold' : ''}"${k === 's' ? '' : ` style="--c:${swatch(cur, k)}"`}>${k === 's' ? 'B' : ''}</button>`).join('') +
-    `<label class="e-pick" title="改强调色（全稿）"><input type="color" value="${(LX.D.meta.tokens || {})['--e'] || '#7a3cff'}"></label><button data-f="clear" title="清除格式">清除</button><i class="e-div"></i><button data-f="num">插入数字</button>` +
+    `<label class="e-pick" title="改强调色（全稿）"><input type="color" value="${(LX.D.meta.tokens || {})['--e'] || '#7a3cff'}"></label><button data-f="clear" title="清除格式">清除</button><span class="e-note" title="Enter 完成，Shift+Enter 换行">⇧⏎ 换行</span><i class="e-div"></i><button data-f="num">插入数字</button>` +
     (lst ? `<i class="e-div"></i><button data-f="up" title="上移">↑</button><button data-f="down" title="下移">↓</button><button data-f="add" title="在下面加一段">＋</button><button data-f="dup" title="复制这一段">⧉</button><button data-f="del" title="删除这一段">✕</button>` : '') +
     `<div class="e-tbx"></div>`;
   placeTB(elm.getBoundingClientRect());
@@ -214,7 +214,7 @@ function editText(elm, ev) {
       if (f === 'up' && k > 0) [A[k - 1], A[k]] = [A[k], A[k - 1]]; else if (f === 'down' && k < A.length - 1) [A[k + 1], A[k]] = [A[k], A[k + 1]];
       else if (f === 'dup') A.splice(k + 1, 0, JSON.parse(JSON.stringify(A[k]))); else if (f === 'add') A.splice(k + 1, 0, {t: 'New paragraph: write a complete sentence here.', at: (A[k] && A[k].at) || 0});
       else if (f === 'del') { if (A.length > 1 || arr === 'notes') A.splice(k, 1); else toast('至少保留一项'); } ED.prev = 99; }); };
-  elm.onkeydown = k => { if (k.key === 'Enter') { k.preventDefault(); finishText(true); } else if (k.key === 'Escape') finishText(false);
+  elm.onkeydown = k => { if (k.key === 'Enter' && k.shiftKey) { k.preventDefault(); document.execCommand('insertLineBreak'); } else if (k.key === 'Enter') { k.preventDefault(); finishText(true); } else if (k.key === 'Escape') finishText(false);
     else if ((k.metaKey || k.ctrlKey) && k.key.toLowerCase() === 'b') { k.preventDefault(); fmt(elm, 's'); }
     else if ((k.metaKey || k.ctrlKey) && ['i', 'u'].includes(k.key.toLowerCase())) k.preventDefault(); };
   elm.onpaste = e => { e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData.getData('text/plain') || '').replace(/\s+/g, ' ')); };
