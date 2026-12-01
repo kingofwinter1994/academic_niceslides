@@ -3,17 +3,35 @@ const ED = {undo: [], redo: [], prev: 99, last: null, timer: 0};
 const getP = (o, p) => p.split('.').reduce((a, k) => a == null ? a : a[k], o);
 const setP = (o, p, v) => { const ks = p.split('.'), k = ks.pop(); ks.reduce((a, x) => a[x], o)[k] = v; };
 const target = p => p.startsWith('@meta.') ? [LX.D.meta, p.slice(6)] : [LX.D.slides[ST.i], p];
-const getText = p => { const [o, q] = target(p), v = getP(o, q); return v == null ? '' : typeof v === 'string' ? v : v.t; };
+const SIZE_MIN = -4, SIZE_MAX = 3;
+const clampSize = k => Math.max(SIZE_MIN, Math.min(SIZE_MAX, Math.round(k || 0)));
+const fmtSize = k => k > 0 ? `+${k}` : k < 0 ? `${M}${-k}` : '';
+const getText = p => { const [o, q] = target(p), v = getP(o, q); return txt(v); };
 const setText = (p, t) => { const [o, q] = target(p), v = getP(o, q); if (v && typeof v === 'object') v.t = t; else setP(o, q, t); };
+const getSize = p => { const [o, q] = target(p), v = getP(o, q); return sz(v); };
+function setSize(p, k) {
+  k = clampSize(k); const [o, q] = target(p), v = getP(o, q);
+  if (v == null) { if (k) setP(o, q, {t: '', size: k}); return; }
+  if (typeof v === 'string') { if (k) setP(o, q, {t: v, size: k}); return; }
+  if (typeof v === 'object') { if (k) v.size = k; else { delete v.size; const ks = Object.keys(v); if (ks.length === 1 && ks[0] === 't') setP(o, q, v.t); } }
+}
 const getAt = p => { const v = getP(LX.D.slides[ST.i], p); return v && typeof v === 'object' ? (v.at || 0) : 0; };
 const setAt = (p, n) => { const s = LX.D.slides[ST.i], v = getP(s, p); if (typeof v === 'string') setP(s, p, {t: v, at: n}); else v.at = n; };
 function commit(fn) { ED.redo = []; ED.undo.push(JSON.stringify(LX.D)); if (ED.undo.length > 80) ED.undo.shift(); fn(); ED.dirty = true; redraw(); }
-const plain = t => String(t || '').replace(/\{(\w+)\}/g, (_, k) => LX.F[k] ? LX.F[k].text : k).replace(/\[[abcems]\|([^\]]+)\]/g, '$1');
+const plain = t => txt(t).replace(/\{(\w+)\}/g, (_, k) => LX.F[k] ? LX.F[k].text : k).replace(/\[[abcems]\|([^\]]+)\]/g, '$1');
 function describe(p) {
   const s = LX.D.slides[ST.i], v = getP(s, p), cut = t => t.length > 34 ? t.slice(0, 33) + '…' : t;
   if (p === 'chart.gap') return '差值标注（尺寸线）'; if (p === 'chart.sig') return '显著性标注'; if (p === 'figure.focus') return '放大到焦点区域';
   if (/^chart\.bars/.test(p)) return '柱 · ' + (Array.isArray(v.label) ? v.label.join(' ') : v.label); if (/^chart\.series/.test(p)) return '折线 · ' + v.label;
   if (/^chart\.rows/.test(p)) return '系数 · ' + plain(v.label); if (/^table\.rows/.test(p)) return '表格行 · ' + plain(v.label);
+  if (p === 'title') return '标题 · ' + cut(plain(getText(p)));
+  if (p === 'sub') return '副标题 · ' + cut(plain(getText(p)));
+  if (p === 'by') return '作者行 · ' + cut(plain(getText(p)));
+  if (p === 'caption') return '图注 · ' + cut(plain(getText(p)));
+  if (p === 'refs') return '参考文献 · ' + cut(plain(getText(p)));
+  if (p === '@meta.short') return '页脚短标题';
+  if (p === '@meta.author') return '页脚讲者';
+  if (p === '@meta.email') return '页脚邮箱';
   return '文字 · ' + cut(plain(getText(p)));
 }
 function edit() {
@@ -25,7 +43,7 @@ function edit() {
     if (a === 'present') present(ST.i, 0); else if (a === 'gallery') gallery();
     else if (a === 'undo') { if (ED.undo.length) { ED.redo.push(JSON.stringify(LX.D)); LX.D = JSON.parse(ED.undo.pop()); redraw(); } }
     else if (a === 'redo') { if (ED.redo.length) { ED.undo.push(JSON.stringify(LX.D)); LX.D = JSON.parse(ED.redo.pop()); redraw(); } }
-    else if (a === 'html') save(LX.D.meta.short.replace(/[^\w一-鿿]+/g, '-') + '.html', fileHTML(), 'text/html');
+    else if (a === 'html') save((txt(LX.D.meta.short) || 'deck').replace(/[^\w一-鿿]+/g, '-') + '.html', fileHTML(), 'text/html');
     else if (a === 'json') save('deck.json', deckJSON(), 'application/json');
     else if (a === 'copy') navigator.clipboard.writeText(deckJSON()).then(() => toast('已复制 deck.json 的内容'), () => toast('浏览器拒绝了复制'));
     else if (a === 'pdf') { staticMode('expand'); setTimeout(() => { try { print(); } catch (_) {} edit(); }, 300); } };
@@ -40,7 +58,7 @@ function fileHTML() {
   const data = JSON.stringify({...DATA, deck: LX.D, images: imgs, open: 'present'}).replace(/</g, '\\u003c');
   const styles = $$('head style').filter(s => !s.dataset.rt).map(s => s.outerHTML).join('');
   const scripts = $$('script[data-keep]').map(s => `<script data-keep>${s.textContent}<\/script>`).join('');
-  return `<!DOCTYPE html><html lang="${document.documentElement.lang || 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(LX.D.meta.short || 'Deck')}</title>${styles}</head><body><script id="lectern-data" type="application/json">${data}<\/script><div id="stage"></div><div id="ui"></div>${scripts}</body></html>`;
+  return `<!DOCTYPE html><html lang="${document.documentElement.lang || 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(txt(LX.D.meta.short) || 'Deck')}</title>${styles}</head><body><script id="lectern-data" type="application/json">${data}<\/script><div id="stage"></div><div id="ui"></div>${scripts}</body></html>`;
 }
 function redraw() {
   ED.editing = null; hideTB();
@@ -64,7 +82,7 @@ function redraw() {
   const tk = LX.D.meta.tokens || {};
   $('.e-insp').innerHTML = `<details open><summary>出现顺序</summary><p class="e-hint">每一项在第几次点击时出现。“随页”表示翻到这页就在。把鼠标放在一行上，页面里对应的元素会被框出来。</p>${stepRows || '<p class="e-hint">这一页没有可分步的元素。</p>'}
 ${s.layout === 'paperfig' ? '<button class="e-fig">调整原图的裁切和放大区域</button>' : ''}${s.chart && s.chart.kind === 'bars' ? `<p class="e-row"><button class="e-gap">${s.chart.gap ? '移除' : '添加'}差值标注</button><button class="e-sig">${s.chart.sig ? '移除' : '添加'}显著性标注</button></p>` : ''}</details>
-${identityPanel()}${layoutPanel(s)}<details open><summary>风格</summary><label>整套风格<select class="e-style">${ORDER.map(k => `<option value="${k}"${k === ST.style ? ' selected' : ''}>${esc(LX.STY[k].cn)} · ${esc(LX.STY[k].en)}</option>`).join('')}</select></label>
+${identityPanel()}${layoutPanel(s)}${sizePanel(cur)}<details open><summary>风格</summary><label>整套风格<select class="e-style">${ORDER.map(k => `<option value="${k}"${k === ST.style ? ' selected' : ''}>${esc(LX.STY[k].cn)} · ${esc(LX.STY[k].en)}</option>`).join('')}</select></label>
 <label class="e-col">对照系列的颜色<input type="color" data-t="--a" value="${tk['--a'] || hex(cur, '--a')}"><i>${tk['--a'] ? '已自定义' : '风格默认'}</i></label>
 <label class="e-col">焦点系列的颜色<input type="color" data-t="--b" value="${tk['--b'] || hex(cur, '--b')}"><i>${tk['--b'] ? '已自定义' : '风格默认'}</i></label>
 <button class="e-tokreset">颜色恢复为风格默认</button><p class="e-hint">颜色改动对全稿生效，对比度不够时下面的检查会报出来。</p></details>
@@ -87,10 +105,12 @@ ${identityPanel()}${layoutPanel(s)}<details open><summary>风格</summary><label
   $('.e-facts', insp).onmousedown = e => { const b = e.target.closest('button'); if (!b) return; e.preventDefault(); const tok = `{${b.dataset.k}}`, f = ED.last;
     if (f && document.contains(f)) { if (f.isContentEditable) document.execCommand('insertText', false, tok); else { f.setRangeText(tok, f.selectionStart, f.selectionEnd, 'end'); } }
     else navigator.clipboard.writeText(tok).then(() => toast('已复制 ' + tok), () => {}); };
-  $$('.e-form [data-f]', insp).forEach(f => { f.onfocus = () => ED.last = f; f.onchange = () => commit(() => { const old = getP(s, f.dataset.f);
-    setP(s, f.dataset.f, f.type === 'checkbox' ? f.checked : typeof old === 'number' ? +f.value : Array.isArray(old) ? f.value.split(',').map(x => isNaN(+x) || x.trim() === '' ? x.trim() : +x) : f.value); }); });
+  $$('.e-form [data-f]', insp).forEach(f => { f.onfocus = () => ED.last = f; f.onchange = () => commit(() => { const p = f.dataset.f;
+    if (p.endsWith('.size')) return setSize(p.slice(0, -5), +f.value);
+    const old = getP(s, p);
+    setP(s, p, f.type === 'checkbox' ? f.checked : typeof old === 'number' ? +f.value : Array.isArray(old) ? f.value.split(',').map(x => isNaN(+x) || x.trim() === '' ? x.trim() : +x) : f.value); }); });
   const fb = $('.e-fig', insp); if (fb) fb.onclick = figureEditor;
-  bindPanels(insp, s);
+  bindPanels(insp, s, cur);
   const gb = $('.e-gap', insp), sb = $('.e-sig', insp), nx = () => Math.min(4, +cur.dataset.steps + 1);
   if (gb) gb.onclick = () => commit(() => { if (s.chart.gap) delete s.chart.gap; else s.chart.gap = {text: ['difference between', 'the two groups'], at: nx()}; ED.prev = 99; });
   if (sb) sb.onclick = () => commit(() => { if (s.chart.sig) delete s.chart.sig; else s.chart.sig = {text: 'test result: insert a registered number', at: nx()}; ED.prev = 99; });
@@ -189,36 +209,99 @@ addEventListener('pointerdown', e => { if (ST.mode !== 'edit' || !ED.editing) re
   const tp = e.target.closest('#stage [data-path]'); finishText(true);
   if (tp) { const n = $(`#stage .slide.cur [data-path="${tp.dataset.path}"]`); if (n) { e.preventDefault(); editText(n, {clientX: e.clientX, clientY: e.clientY}); } } }, true);
 document.addEventListener('selectionchange', () => { const el = ED.editing, sel = getSelection(); if (el && sel.rangeCount && el.contains(sel.getRangeAt(0).commonAncestorContainer)) ED.range = sel.getRangeAt(0).cloneRange(); });
-function finishText(keep, then) { const elm = ED.editing; if (!elm) return; ED.editing = null; const p = elm.dataset.path, src = getText(p);
+/* check whether the edited text overflows the slide, its own box, or pushes sibling blocks into overlap/overflow */
+function isOverflowing(elm, cur) {
+  const R0 = cur.getBoundingClientRect(); if (!R0.width || !R0.height) return false;
+  const sc = R0.width / 1920, tol = Math.max(1, sc), cs = getComputedStyle(elm);
+  if (elm.clientWidth > 0 && elm.scrollWidth > elm.clientWidth + (cs.fontStyle === 'italic' ? 12 : 4)) return true;
+  if (elm.clientHeight > 0 && cs.overflowY !== 'visible' && elm.scrollHeight > elm.clientHeight + 4) return true;
+  const out = r => r.width > 0 && (r.left < R0.left - tol || r.right > R0.right + tol || r.top < R0.top - tol || r.bottom > R0.bottom + tol);
+  if (out(elm.getBoundingClientRect())) return true;
+  const rng = document.createRange(); rng.selectNodeContents(elm);
+  if (out(rng.getBoundingClientRect())) return true;
+  const blk = elm.closest('h1,h2,p,li,figcaption,footer') || elm;
+  const blocks = [...cur.querySelectorAll('h1,h2,p,li,figcaption,table,svg,footer,.pf,.logos,.qr')]
+    .filter(e => !e.parentElement.closest('p,li,figcaption,table,svg,footer') && e.getBoundingClientRect().width && !e.closest('.off'));
+  const hit = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 4 * sc && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 4 * sc;
+  const br = blk.getBoundingClientRect();
+  for (const o of blocks) { if (o === blk || blk.contains(o) || o.contains(blk)) continue; if (hit(br, o.getBoundingClientRect())) return true; }
+  const scope = elm.closest('.words,.notes,figure,.right,.foot,.L-close ol') || (elm.tagName === 'H2' ? cur : null);
+  if (scope) {
+    const foot = cur.querySelector('footer'), fr = foot && foot.getBoundingClientRect().width ? foot.getBoundingClientRect() : null;
+    const cfoot = cur.classList.contains('L-close') ? cur.querySelector('.foot') : null;
+    const cfr = cfoot && cfoot.getBoundingClientRect().width ? cfoot.getBoundingClientRect() : null;
+    for (const e of blocks) {
+      if (e === blk || e === foot || !scope.contains(e)) continue;
+      const eb = e.getBoundingClientRect();
+      if (eb.bottom > R0.bottom + tol || eb.right > R0.right + tol) return true;
+      if (fr && hit(eb, fr)) return true;
+      if (cfr && !cfoot.contains(e) && hit(eb, cfr)) return true;
+    }
+  }
+  return false;
+}
+function finishText(keep, then) { const elm = ED.editing; if (!elm) return; ED.editing = null;
+  const p = elm.dataset.path, src = getText(p), oldSz = ED.size0 ?? getSize(p), newSz = ED.size ?? oldSz;
   const t = ser(elm).split('\n').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');  // keep the author's line breaks
-  if (then) return commit(() => { if (keep && t !== src) setText(p, t); then(); });
-  if (keep && t !== src) commit(() => setText(p, t)); else redraw(); }
+  const textChanged = keep && t !== src, sizeChanged = keep && newSz !== oldSz;
+  if (then) return commit(() => { if (textChanged) setText(p, t); if (sizeChanged) setSize(p, newSz); then(); });
+  if (textChanged || sizeChanged) commit(() => { if (textChanged) setText(p, t); if (sizeChanged) setSize(p, newSz); }); else redraw(); }
 function editText(elm, ev) {
   if (ED.editing === elm) return; const cur = elm.closest('.slide'), p = elm.dataset.path, lst = LISTP(p);
-  hideTB(); ED.editing = elm; elm.contentEditable = 'true'; elm.classList.add('e-editing'); $$('[data-fact],.cite', elm).forEach(f => f.contentEditable = 'false');
+  hideTB(); ED.editing = elm; ED.size0 = getSize(p); ED.size = ED.size0;
+  elm.contentEditable = 'true'; elm.classList.add('e-editing'); $$('[data-fact],.cite', elm).forEach(f => f.contentEditable = 'false');
   elm.focus(); const sel = getSelection(); let r = ev && document.caretRangeFromPoint ? document.caretRangeFromPoint(ev.clientX, ev.clientY) : null;
   if (!r || !elm.contains(r.startContainer)) { r = document.createRange(); r.selectNodeContents(elm); r.collapse(false); } sel.removeAllRanges(); sel.addRange(r); ED.range = r.cloneRange();
   const tb = $('#e-tb'); tb.className = 'txt';
   tb.innerHTML = KINDS.map(([k, n]) => `<button data-f="${k}" title="${n}" class="sw${k === 's' ? ' bold' : ''}"${k === 's' ? '' : ` style="--c:${swatch(cur, k)}"`}>${k === 's' ? 'B' : ''}</button>`).join('') +
-    `<label class="e-pick" title="改强调色（全稿）"><input type="color" value="${(LX.D.meta.tokens || {})['--e'] || '#7a3cff'}"></label><button data-f="clear" title="清除格式">清除</button><span class="e-note" title="Enter 完成，Shift+Enter 换行">⇧⏎ 换行</span><i class="e-div"></i><button data-f="num">插入数字</button>` +
+    `<label class="e-pick" title="改强调色（全稿）"><input type="color" value="${(LX.D.meta.tokens || {})['--e'] || '#7a3cff'}"></label><button data-f="clear" title="清除格式">清除</button>` +
+    `<i class="e-div"></i><button data-f="sz-" title="字号缩小一档（×0.92）">A−</button><button data-f="sz+" title="字号放大一档（×1.08）">A＋</button><button data-f="sz0" title="恢复风格默认字号">原大小</button><span class="e-szv"></span>` +
+    `<i class="e-div"></i><span class="e-note" title="Enter 完成，Shift+Enter 换行">⇧⏎ 换行</span><i class="e-div"></i><button data-f="num">插入数字</button>` +
     (lst ? `<i class="e-div"></i><button data-f="up" title="上移">↑</button><button data-f="down" title="下移">↓</button><button data-f="add" title="在下面加一段">＋</button><button data-f="dup" title="复制这一段">⧉</button><button data-f="del" title="删除这一段">✕</button>` : '') +
-    `<div class="e-tbx"></div>`;
-  placeTB(elm.getBoundingClientRect());
+    `<div class="e-ovf"></div><div class="e-tbx"></div>`;
+  const previewSize = k => { ED.size = clampSize(k); if (ED.size) elm.dataset.sz = String(ED.size); else delete elm.dataset.sz; applyElSize(elm, ED.size); };
+  const syncSizeUI = () => {
+    const bDec = $('[data-f="sz-"]', tb), bInc = $('[data-f="sz+"]', tb), bRst = $('[data-f="sz0"]', tb), sv = $('.e-szv', tb), ov = $('.e-ovf', tb);
+    if (bDec) bDec.disabled = ED.size <= SIZE_MIN;
+    if (bInc) bInc.disabled = ED.size >= SIZE_MAX;
+    if (bRst) bRst.disabled = ED.size === 0;
+    if (sv) sv.textContent = fmtSize(ED.size);
+    if (ov) {
+      if (isOverflowing(elm, cur)) {
+        ov.innerHTML = ED.size <= SIZE_MIN
+          ? `<span>缩到最小仍放不下，请删减文字或用 Shift+Enter 换行</span>`
+          : `<span>超出页面</span><button data-f="fit">缩小到放得下</button>`;
+      } else ov.innerHTML = '';
+    }
+    placeTB(elm.getBoundingClientRect());
+  };
+  syncSizeUI();
   tb.onmousedown = e => { if (!e.target.closest('input')) e.preventDefault(); };
   $('.e-pick input', tb).onchange = e => { const v = e.target.value; finishText(true, () => { (LX.D.meta.tokens ||= {})['--e'] = v; }); };
-  tb.onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; const f = b.dataset.f;
-    if (KINDS.some(([k]) => k === f) || f === 'clear') return fmt(elm, f);
-    if (f === 'num') { const x = $('.e-tbx', tb); if (x.innerHTML) { x.innerHTML = ''; return; } x.innerHTML = factPicker(); bindFactPicker(x, k => insertFact(k)); $('.e-fpq', x).focus(); placeTB(elm.getBoundingClientRect()); return; }
+  tb.onclick = e => { const b = e.target.closest('[data-f]'); if (!b || b.disabled) return; const f = b.dataset.f;
+    if (KINDS.some(([k]) => k === f) || f === 'clear') { fmt(elm, f); syncSizeUI(); return; }
+    if (f === 'sz-') { previewSize(ED.size - 1); syncSizeUI(); return; }
+    if (f === 'sz+') { previewSize(ED.size + 1); syncSizeUI(); return; }
+    if (f === 'sz0') { previewSize(0); syncSizeUI(); return; }
+    if (f === 'fit') {
+      for (let k = ED.size - 1; k >= SIZE_MIN; k--) {
+        previewSize(k);
+        if (!isOverflowing(elm, cur)) { syncSizeUI(); return; }
+      }
+      previewSize(SIZE_MIN); syncSizeUI(); return;
+    }
+    if (f === 'num') { const x = $('.e-tbx', tb); if (x.innerHTML) { x.innerHTML = ''; placeTB(elm.getBoundingClientRect()); return; } x.innerHTML = factPicker(); bindFactPicker(x, k => { insertFact(k); syncSizeUI(); }); $('.e-fpq', x).focus(); placeTB(elm.getBoundingClientRect()); return; }
     const [arr, k] = lst, s = LX.D.slides[ST.i];
     finishText(true, () => { const A = s[arr];
       if (f === 'up' && k > 0) [A[k - 1], A[k]] = [A[k], A[k - 1]]; else if (f === 'down' && k < A.length - 1) [A[k + 1], A[k]] = [A[k], A[k + 1]];
       else if (f === 'dup') A.splice(k + 1, 0, JSON.parse(JSON.stringify(A[k]))); else if (f === 'add') A.splice(k + 1, 0, {t: 'New paragraph: write a complete sentence here.', at: (A[k] && A[k].at) || 0});
       else if (f === 'del') { if (A.length > 1 || arr === 'notes') A.splice(k, 1); else toast('至少保留一项'); } ED.prev = 99; }); };
+  elm.oninput = () => syncSizeUI();
   elm.onkeydown = k => { if (k.isComposing || k.keyCode === 229) return;  // IME (pinyin etc.) uses Enter to confirm a word
-    if (k.key === 'Enter' && k.shiftKey) { k.preventDefault(); document.execCommand('insertLineBreak'); } else if (k.key === 'Enter') { k.preventDefault(); finishText(true); } else if (k.key === 'Escape') finishText(false);
-    else if ((k.metaKey || k.ctrlKey) && k.key.toLowerCase() === 'b') { k.preventDefault(); fmt(elm, 's'); }
+    if (k.key === 'Enter' && k.shiftKey) { k.preventDefault(); document.execCommand('insertLineBreak'); syncSizeUI(); } else if (k.key === 'Enter') { k.preventDefault(); finishText(true); } else if (k.key === 'Escape') finishText(false);
+    else if ((k.metaKey || k.ctrlKey) && k.key.toLowerCase() === 'b') { k.preventDefault(); fmt(elm, 's'); syncSizeUI(); }
     else if ((k.metaKey || k.ctrlKey) && ['i', 'u'].includes(k.key.toLowerCase())) k.preventDefault(); };
-  elm.onpaste = e => { e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData.getData('text/plain') || '').replace(/\s+/g, ' ')); };
+  elm.onpaste = e => { e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData.getData('text/plain') || '').replace(/\s+/g, ' ')); syncSizeUI(); };
 }
 /* labels inside charts and tables: a small field over the label */
 function editLabel(node) {
@@ -292,20 +375,28 @@ function bindStage(cur, s) {
   requestAnimationFrame(() => gutter(cur, s));
 }
 /* inspector panels */
-function identityPanel() { const m = LX.D.meta, f = (k, n, ph) => `<label>${n}<input data-m="${k}" value="${esc(m[k] || '')}" placeholder="${ph}"></label>`;
+function identityPanel() { const m = LX.D.meta, f = (k, n, ph) => `<label>${n}<input data-m="${k}" value="${esc(txt(m[k]))}" placeholder="${ph}"></label>`;
   const logos = (m.logos || []).map((l, k) => { const im = LX.IMG[l.file]; return `<div class="e-logo"><span class="thumb">${im ? `<img src="${im.uri}" alt="">` : ''}</span><span>${esc(l.alt || 'Logo ' + (k + 1))}</span><button data-l="rep" data-k="${k}">换</button><button data-l="del" data-k="${k}">删</button></div>`; }).join('');
   return `<details><summary>署名与标识</summary>${f('short', '页脚短标题', '论文的短标题')}${f('author', '讲者', '姓名')}${f('email', '邮箱', 'name@institute.edu')}${f('cite', '完整出处', 'Author (Year), Journal …')}${f('link', '论文链接（结论页二维码）', 'https://doi.org/…')}
 <p class="e-hint">讲者和邮箱显示在每一页的页脚。二维码在重新构建时生成。</p><div class="e-logos">${logos || '<p class="e-hint">还没有 logo。</p>'}</div><button data-l="add">添加 logo</button>
 <p class="e-hint">也可以直接点页面上的 logo 或示意图来替换。</p></details>`; }
 function layoutPanel(s) { if (!LAYOUTS.includes(s.layout)) return '';
   return `<details${s.lay ? ' open' : ''}><summary>版式</summary><div class="e-row e-layrow">${layoutButtons(s) || ''}</div><p class="e-hint">只改这一页。宽度按 12 栏网格吸附；换风格时这些设置保留。</p></details>`; }
-function bindPanels(insp, s) {
-  $$('[data-m]', insp).forEach(i => i.onchange = () => commit(() => { const v = i.value.trim(); if (v) LX.D.meta[i.dataset.m] = v; else delete LX.D.meta[i.dataset.m]; }));
+function sizePanel(cur) {
+  const paths = [...new Set($$('[data-path]', cur).map(e => e.dataset.path))].filter(p => getSize(p) !== 0);
+  const rows = paths.map(p => `<div class="e-szrow" data-p="${esc(p)}"><span>${esc(describe(p))}</span><b>${fmtSize(getSize(p))}</b><button data-sr="${esc(p)}">原大小</button></div>`).join('');
+  return `<details${rows ? ' open' : ''}><summary>文字大小</summary>${rows || '<p class="e-hint">这一页的文字都是风格默认大小。</p>'}<p class="e-hint">点击页面上的文字，在工具条里用 A− / A＋ 调整大小（−4 到 ＋3）；若超出页面会提示缩小。</p></details>`;
+}
+function bindPanels(insp, s, cur) {
+  $$('[data-m]', insp).forEach(i => i.onchange = () => commit(() => { const v = i.value.trim(); if (v) setText('@meta.' + i.dataset.m, v); else delete LX.D.meta[i.dataset.m]; }));
   $$('[data-l]', insp).forEach(b => b.onclick = () => { const m = LX.D.meta, k = +b.dataset.k; m.logos ||= [];
     if (b.dataset.l === 'add') pickImage(key => commit(() => m.logos.push({file: key, alt: 'Logo'})));
     if (b.dataset.l === 'rep') pickImage(key => commit(() => { m.logos[k].file = key; delete m.logos[k].dark; }));
     if (b.dataset.l === 'del') commit(() => m.logos.splice(k, 1)); });
   const lr = $('.e-layrow', insp); if (lr) lr.onclick = e => { const f = (e.target.closest('[data-f]') || {}).dataset?.f; if (f) layoutAct(s, f); };
+  $$('.e-szrow', insp).forEach(r => { const p = r.dataset.p, hl = on => $$(`[data-path="${p}"]`, cur).forEach(e => e.classList.toggle('e-hl', on));
+    r.onmouseenter = () => hl(true); r.onmouseleave = () => hl(false);
+    const btn = $('[data-sr]', r); if (btn) btn.onclick = () => commit(() => setSize(p, 0)); });
 }
 addEventListener('keydown', e => { if (ST.mode !== 'edit' || ED.editing || e.target.closest('input,textarea,select')) return;
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); $(`[data-a="${e.shiftKey ? 'redo' : 'undo'}"]`).click(); }
