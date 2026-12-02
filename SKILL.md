@@ -65,7 +65,7 @@ Keep two rules in mind:
    Take figures out of the PDF with `python3 $LIB/engine/extract.py <project> paper.pdf --find <page>` then `--page --bbox --name --label`.
    Never retype a figure, never generate an image.
    Register a 95% interval for every mean, share and effect the talk shows, and fix one unit for standardized effects (`PRESENTER.md` §3).
-2. **Storyboard.** Write `deck.json` following the confirmed structure (defaulting to the 7-part structure above with detailed Core Findings and any user-specified per-section instructions): for each slide an assertion title (a full sentence, at most two lines), the one piece of evidence,
+2. **Storyboard.** Write `deck.json` following the confirmed structure (defaulting to the 7-part structure above with detailed Core Findings and any user-specified per-section instructions): for each slide an assertion title (a full sentence, at most two lines) — if the user wants a short label title on a slide (e.g. "Motivation"), keep it and set `"label_title": true` on that slide; lint then skips the sentence check there only, the one piece of evidence,
    the notes, and the click order. If the user asked to approve it, send the titles as a list and wait.
 3. **Choose the style.** Build in the style the user chose. Only if the user still wants to compare options on their own slides (or no style was chosen in an unattended run), build two or three slides in all styles (`build.py <project> --open gallery`)
    and send `out/deck.html`: it opens as a gallery of every style, and recommend one with a reason from `styles/README.md`.

@@ -23,7 +23,7 @@ root.querySelectorAll('.slide').forEach((sl, si) => { const id = sl.dataset.id; 
   }
   if (fams.size > 1) fail('one-family', `families in use: ${[...fams].join(', ')}`);
   if (h2) { const lines = Math.round(h2.getBoundingClientRect().height / parseFloat(getComputedStyle(h2).lineHeight)); const words = wc(h2.textContent);
-    if (lines > maxLines) fail('title-lines', `title runs to ${lines} lines`); if (words < 6) fail('assertion', `title is not a sentence (${words} words)`); if (/[:：]$/.test(h2.textContent.trim())) fail('assertion', 'title ends in a colon'); }
+    if (lines > maxLines) fail('title-lines', `title runs to ${lines} lines`); if (words < 6 && !h2.hasAttribute('data-label-title')) fail('assertion', `title is not a sentence (${words} words)`); /* label_title: true on a slide allows a short label title there */ if (/[:：]$/.test(h2.textContent.trim())) fail('assertion', 'title ends in a colon'); }
   sl.querySelectorAll('p,li,figcaption').forEach(e => { if (e.closest('footer')) return; const k = wc(e.textContent); if (e.textContent.trim() && k < 5) fail('fragment', `block of ${k} words: "${e.textContent.trim()}"`); });
   const blocks = [...sl.querySelectorAll('h1,h2,p,li,figcaption,table,svg,footer,.pf,.logos,.qr')].filter(e => !e.parentElement.closest('p,li,figcaption,table,svg,footer') && e.getBoundingClientRect().width);
   for (let i = 0; i < blocks.length; i++) for (let j = i+1; j < blocks.length; j++) { const a = blocks[i].getBoundingClientRect(), b = blocks[j].getBoundingClientRect();

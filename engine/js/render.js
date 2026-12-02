@@ -198,7 +198,7 @@ function slide(s, i, n, st) {
     return `<section lang="${/[\u3400-\u9fff]/.test(JSON.stringify(s)) ? 'zh' : 'en'}" class="slide L-title" data-i="${i}" data-id="${esc(s.id)}" data-steps="0"${say}><div class="art">${anchor(st, 'glyph_title')}</div><div class="words"><h1${ed('title', s.title)}>${rich(s.title)}</h1>` +
       `<p class="sub"${ed('sub', s.sub)}>${rich(s.sub || '')}</p><p class="by"${ed('by', s.by)}>${rich(s.by || '')}</p>${lg ? `<div class="logos">${lg}</div>` : ''}</div>${fingerprint(1)}</section>`; }
   const secs = meta.sections || [], nav = `<nav class="secnav">${secs.map((x, k) => `<span class="${k === s.section ? 'cur' : k < s.section ? 'done' : ''}">${esc(x)}</span>`).join('')}</nav>`;
-  const head = `<header>${nav}<h2${ed('title', s.title)}>${rich(s.title)}</h2></header>`; let main = '';
+  const head = `<header>${nav}<h2${s.label_title ? ' data-label-title' : ''}${ed('title', s.title)}>${rich(s.title)}</h2></header>`; let main = '';
   const notes = () => `<div class="notes">${(s.notes || []).map((p, k) => el('p', p, `notes.${k}`)).join('')}`;
   const LY = lay(s, st);
   if (Lr === 'fig') { const c = s.chart, [w0, h] = st.slots[c.kind === 'coef' ? 'coef' : 'fig'], w = cols(w0, LY.k);
