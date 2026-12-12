@@ -96,7 +96,9 @@ python3 engine/build.py examples/resume --open gallery   # → examples/resume/o
 python3 engine/lint.py  examples/resume                  # 每种风格都应显示 PASS
 ```
 
-用浏览器打开 `examples/resume/out/deck.html`，先看到所有风格的画廊，点任意一页开始放映。
+用浏览器打开 `examples/resume/out/deck.html`。在「同页对比」里按标题选页，或用左右按钮翻页。选择一种风格可以预览整套，点任意一页开始放映。窄屏上，风格目录收进下拉菜单，编辑器的「页面」和「属性与讲稿」在预览下方切换。
+
+要在自己选的浏览器里检查示例，构建后运行 `python3 tests/gallery_check.py`，再打开 `examples/resume/out/gallery-check.html`。它会检查 17 种风格的排版、无图封面、画廊、分步放映和窄屏编辑器。
 
 ## agent 拿到论文后做什么
 

@@ -4,6 +4,7 @@ const M = '−';
 const SLOTS = {fig: [1109, 600], coef: [1680, 250], paperfig: [1109, 620], glyph_title: [520, 430], glyph_flow: [480, 400], glyph_close: [330, 280]};
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const txt = x => x == null ? '' : typeof x === 'string' ? x : (x.t || '');
+const plain = t => txt(t).replace(/\{(\w+)\}/g, (_, k) => LX.F[k] ? LX.F[k].text : k).replace(/\[[abcems]\|([^\]]+)\]/g, '$1');
 const sz = x => x && typeof x === 'object' && typeof x.size === 'number' ? Math.max(-4, Math.min(3, Math.round(x.size))) : 0;
 const sizeScale = k => k > 0 ? Math.pow(1.08, k) : k < 0 ? Math.pow(0.92, -k) : 1;
 const step = at => at ? ` data-step="${at}"` : '';
@@ -194,8 +195,9 @@ const el = (tag, x, path, cls) => { const [t, at] = it(x); return `<${tag}${step
 const li = (x, path) => { const [t, at] = it(x); return `<li${step(at)}${sp(path)}><span${ed(path, x)}>${rich(t)}</span></li>`; };
 function slide(s, i, n, st) {
   const Lr = s.layout, meta = LX.D.meta, say = s.say ? ` data-say="${esc(s.say)}"` : '';
-  if (Lr === 'title') { const lg = logos(st);
-    return `<section lang="${/[\u3400-\u9fff]/.test(JSON.stringify(s)) ? 'zh' : 'en'}" class="slide L-title" data-i="${i}" data-id="${esc(s.id)}" data-steps="0"${say}><div class="art">${anchor(st, 'glyph_title')}</div><div class="words"><h1${ed('title', s.title)}>${rich(s.title)}</h1>` +
+  if (Lr === 'title') { const lg = logos(st), art = anchor(st, 'glyph_title');
+    return `<section lang="${/[\u3400-\u9fff]/.test(JSON.stringify(s)) ? 'zh' : 'en'}" class="slide L-title${art ? '' : ' type-only'}" data-i="${i}" data-id="${esc(s.id)}" data-steps="0"${say}>` +
+      (art ? `<div class="art">${art}</div>` : '') + `<div class="words"><h1${ed('title', s.title)}>${rich(s.title)}</h1>` +
       `<p class="sub"${ed('sub', s.sub)}>${rich(s.sub || '')}</p><p class="by"${ed('by', s.by)}>${rich(s.by || '')}</p>${lg ? `<div class="logos">${lg}</div>` : ''}</div>${fingerprint(1)}</section>`; }
   const secs = meta.sections || [], nav = `<nav class="secnav">${secs.map((x, k) => `<span class="${k === s.section ? 'cur' : k < s.section ? 'done' : ''}">${esc(x)}</span>`).join('')}</nav>`;
   const head = `<header>${nav}<h2${s.label_title ? ' data-label-title' : ''}${ed('title', s.title)}>${rich(s.title)}</h2></header>`; let main = '';
@@ -218,8 +220,12 @@ function slide(s, i, n, st) {
   const steps = Math.max(0, ...[...body.matchAll(/data-(?:step|zoom)="(\d+)"/g)].map(m => +m[1]));
   return `<section lang="${/[\u3400-\u9fff]/.test(JSON.stringify(s)) ? 'zh' : 'en'}" class="slide L-${Lr}${s.wide && !st.fixed_layout ? ' wide' : ''}${LY.cls || ''}" data-i="${i}" data-sec="${s.section ?? ''}" data-id="${esc(s.id)}" data-steps="${steps}"${say}${LY.attr}>${body}</section>`;
 }
+function themeFor(slug) {
+  const st = LX.STY[slug];
+  return {...st, slots: {...SLOTS, ...st.slots}};
+}
 function deckHTML(slug) {
-  const st = {...LX.STY[slug]}; st.slots = {...SLOTS, ...(st.slots || {})}; const n = LX.D.slides.length; LX.missing.clear();
+  const st = themeFor(slug), n = LX.D.slides.length; LX.missing.clear();
   const tok = Object.entries(LX.D.meta.tokens || {}).map(([k, v]) => `${k}:${v}`).join(';');
   return `<div class="deck s-${slug}" data-style="${slug}" style="${esc(tok)}">${patternSheet(slug)}${LX.D.slides.map((s, i) => slide(s, i, n, st)).join('')}</div>`;
 }

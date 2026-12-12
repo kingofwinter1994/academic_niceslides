@@ -86,7 +86,6 @@ async function initSave() {
   if (ED.saveMode === 'server') { saveStatus(ED.dirty ? '未保存' : '已连接项目'); if (ED.dirty) ED.saveTimer = setTimeout(saveProject, 800); }
   else { $('.e-project-save').hidden = false; saveStatus('未连接项目'); }
 }
-const plain = t => txt(t).replace(/\{(\w+)\}/g, (_, k) => LX.F[k] ? LX.F[k].text : k).replace(/\[[abcems]\|([^\]]+)\]/g, '$1');
 function describe(p) {
   const s = LX.D.slides[ST.i], v = getP(s, p), cut = t => t.length > 34 ? t.slice(0, 33) + '…' : t;
   if (p === 'chart.gap') return '差值标注（尺寸线）'; if (p === 'chart.sig') return '显著性标注'; if (p === 'figure.focus') return '放大到焦点区域';
@@ -102,12 +101,18 @@ function describe(p) {
   if (p === '@meta.email') return '页脚邮箱';
   return '文字 · ' + cut(plain(getText(p)));
 }
+function showPanel(name) {
+  $$('.e-panels button').forEach(b => b.setAttribute('aria-pressed', b.dataset.panel === name));
+  $('.e-panels').dataset.active = name;
+}
 function edit() {
   ST.mode = 'edit'; document.body.className = 'edit'; if (ED.prev == null) ED.prev = 99;
   ui.innerHTML = `<div class="e-top"><b>academic_niceslides 编辑</b><button data-a="present">放映</button><button data-a="gallery">全部风格</button><button data-a="undo">撤销</button><button data-a="redo">重做</button>
 <span class="e-sp"></span><button data-a="lint" class="e-lint" type="button">检查中…</button><span class="e-save-status"></span><button data-a="project-save" class="e-project-save" hidden>保存到 deck.json</button><button data-a="html" class="pri">保存为 HTML</button><button data-a="json">导出 deck.json</button><button data-a="copy">复制 JSON</button><button data-a="pdf">打印成 PDF</button></div>
 <div class="e-draft" hidden>发现上次没保存的修改：<button data-d="restore">恢复</button><button data-d="discard">丢弃</button></div>
+<div class="e-panels" data-active="list"><button data-panel="list" aria-pressed="true">页面</button><button data-panel="insp" aria-pressed="false">属性与讲稿</button></div>
 <aside class="e-list"></aside><aside class="e-insp"></aside><div class="e-scrub"></div><div id="e-tb"></div><div id="e-gut"><i></i></div><div id="lx-lintbox"></div>`;
+  $$('.e-panels button').forEach(b => b.onclick = () => showPanel(b.dataset.panel));
   $('.e-top').onclick = e => { const a = e.target.dataset.a; if (!a) return;
     if (a === 'present') { e.stopPropagation(); ST.from = 'edit'; present(ST.i, 0); if (!ED.presentHinted) { ED.presentHinted = true; toast('按 Esc 返回编辑'); } }
     else if (a === 'gallery') gallery();
@@ -140,7 +145,19 @@ function redraw() {
   const n = LX.D.slides.length; ST.i = Math.max(0, Math.min(ST.i, n - 1)); const s = LX.D.slides[ST.i];
   stage.innerHTML = deckHTML(ST.style); const S = $$('.slide', stage); S.forEach((x, k) => x.classList.toggle('cur', k === ST.i));
   const cur = S[ST.i], steps = +cur.dataset.steps, at = Math.min(ED.prev, steps); applyStep(cur, at);
-  const fit = () => document.body.style.setProperty('--fit', Math.min((innerWidth - 640) / 1920, (innerHeight - 150) / 1080)); fit(); onresize = () => ST.mode === 'edit' && fit();
+  function fit() {
+    // When the sidebars move below the preview, measure the space above the scrubber.
+    const compact = $('.e-panels').offsetHeight > 0;
+    const w = innerWidth - (compact ? 24 : 640);
+    const h = compact ? $('.e-scrub').getBoundingClientRect().top - 72 : innerHeight - 150;
+    document.body.style.setProperty('--fit', Math.max(.01, Math.min(w / 1920, h / 1080)));
+  }
+  fit();
+  onresize = () => {
+    if (ST.mode !== 'edit') return;
+    fit(); gutter(cur, s);
+    if (ED.editing) placeTB(ED.editing.getBoundingClientRect());
+  };
   const bu = $('.e-top [data-a="undo"]'), br = $('.e-top [data-a="redo"]');
   if (bu) bu.disabled = !ED.undo.length; if (br) br.disabled = !ED.redo.length;
   // slide list
@@ -223,6 +240,7 @@ function flushNotes() {
   ED.noteBefore = null;
 }
 function openLintPanel() {
+  showPanel('insp');
   if (ED.lintResults?.length) { ST.i = ED.lintResults[0].slide - 1; ED.prev = 99; redraw(); }
   const insp = $('.e-insp'), panel = $$(':scope > details', insp).find(d => d.querySelector('summary')?.textContent.trim() === '检查');
   if (panel) { panel.open = true; insp.scrollTop += panel.getBoundingClientRect().top - insp.getBoundingClientRect().top - 8; }
@@ -301,7 +319,9 @@ const LISTP = p => { const m = /^(notes|steps|points)\.(\d+)$/.exec(p); return m
 function hideTB() { const t = $('#e-tb'); if (t) { t.style.display = 'none'; t.innerHTML = ''; t.className = ''; } $$('.e-sel').forEach(e => e.classList.remove('e-sel')); }
 function placeTB(r) { const tb = $('#e-tb'); tb.style.display = 'flex'; const w = tb.offsetWidth, h = tb.offsetHeight;
   let x = r.left + r.width / 2 - w / 2, y = r.top - h - 12; if (y < 56) y = r.bottom + 12; if (y + h > innerHeight - 50) y = Math.max(56, r.top + 8);
-  tb.style.left = Math.max(236, Math.min(innerWidth - 356 - w, x)) + 'px'; tb.style.top = y + 'px'; }
+  const compact = $('.e-panels').offsetHeight > 0;
+  tb.style.left = Math.max(compact ? 6 : 236, Math.min(innerWidth - (compact ? 6 : 356) - w, x)) + 'px';
+  tb.style.top = y + 'px'; }
 const swatch = (cur, k) => { const css = getComputedStyle(cur), v = k === 's' ? '' : css.getPropertyValue(k === 'm' ? '--mute' : k === 'e' ? '--e' : (k === 'a' ? '--a' : '--b')).trim();
   return v || css.getPropertyValue(k === 'e' ? '--b' : '--ink').trim(); };
 function hex(el, v) { const c = getComputedStyle(el).getPropertyValue(v).trim(); if (/^#[0-9a-f]{6}$/i.test(c)) return c;

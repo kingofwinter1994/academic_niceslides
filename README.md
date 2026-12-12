@@ -98,7 +98,9 @@ python3 engine/build.py examples/resume --open gallery   # → examples/resume/o
 python3 engine/lint.py  examples/resume                  # every style must print PASS
 ```
 
-Open `examples/resume/out/deck.html` in a browser. It opens as a gallery of all styles. Click a slide to present it.
+Open `examples/resume/out/deck.html` in a browser. Choose a slide by title to compare it across styles, or select a style to preview the entire talk. Click a slide to present it. On narrow screens the style index becomes a menu and the editor panels move below the preview.
+
+To check the example in a browser of your choice, run `python3 tests/gallery_check.py` after building the gallery and open `examples/resume/out/gallery-check.html`. This checks all 17 styles, text-only covers, the gallery, click reveals and the narrow-screen editor.
 
 ## What the agent does with your paper
 

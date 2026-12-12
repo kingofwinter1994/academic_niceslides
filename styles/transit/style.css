@@ -28,3 +28,5 @@
 .s-transit .L-title .words{grid-column:1/7}
 .s-transit .L-title h1{font-size:92px}
 .s-transit .L-title .art{grid-column:9/13}
+.s-transit .L-title.type-only::before{width:1810px}
+.s-transit .L-title.type-only::after{width:1766px}

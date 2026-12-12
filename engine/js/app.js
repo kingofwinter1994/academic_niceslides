@@ -37,25 +37,83 @@ function next() { const S = $$('.slide', stage); if (ST.at < +S[ST.i].dataset.st
 function prev() { const S = $$('.slide', stage); if (ST.at > 0) ST.at--; else if (ST.i > 0) { ST.i--; ST.at = +S[ST.i].dataset.steps; } showSlide(); }
 function gallery() {
   ST.mode = 'gallery'; document.body.className = 'gallery'; stage.innerHTML = '';
-  const n = LX.D.slides.length, name = i => LX.D.slides[i].id, sl = {};
-  ORDER.forEach(s => { const st = {...LX.STY[s]}; st.slots = {...SLOTS, ...(st.slots || {})}; sl[s] = LX.D.slides.map((x, i) => slide(x, i, n, st)); });
+  const slides = LX.D.slides, n = slides.length, num = i => String(i + 1).padStart(2, '0');
+  const label = i => esc(plain(slides[i].title) || slides[i].id);
+  let view = LX.STY[ST.gview] ? ST.gview : 'compare';
+  let page = Math.min(ST.gpage ?? 2, n - 1);
   const tok = Object.entries(LX.D.meta.tokens || {}).map(([k, v]) => `${k}:${v}`).join(';');
-  const frame = (s, i) => `<button class="frame s-${s}" style="${esc(tok)}" data-s="${s}" data-i="${i}" aria-label="${esc(LX.STY[s].cn)} ${i + 1}">${sl[s][i]}</button>`;
-  ui.innerHTML = `<div class="g-wrap"><h1>${esc(txt(LX.D.meta.short) || 'academic_niceslides')}</h1>
-<p class="g-intro">同一份内容，${ORDER.length} 种风格。点任意一页开始放映：点击或按右方向键逐步呈现，D 显示本页每个数字的来历，S 换风格，N 显示讲稿，E 进入编辑，G 回到这里。</p>
-<nav class="g-nav"><a href="#" data-v="compare">同页对比</a>${ORDER.map(s => `<a href="#" data-v="${s}">${esc(LX.STY[s].cn)}</a>`).join('')}<a href="#" data-v="edit" class="g-edit">编辑这份幻灯片</a></nav>
-<div class="g-pick">${LX.D.slides.map((x, i) => `<button data-p="${i}">${i + 1} · ${esc(name(i))}</button>`).join('')}</div><p class="g-lede"></p><div class="g-sheet"></div></div>` +
-    ORDER.map(s => `<div class="s-${s}">${patternSheet(s)}</div>`).join('');
-  let view = ST.gview || 'compare', page = ST.gpage ?? Math.min(2, n - 1);
-  const fit = f => f.style.setProperty('--s', f.clientWidth / 1920), ro = new ResizeObserver(es => es.forEach(e => fit(e.target)));
-  function draw() { ST.gview = view; ST.gpage = page;
-    $$('.g-nav a').forEach(a => a.classList.toggle('on', a.dataset.v === view)); $('.g-pick').style.display = view === 'compare' ? '' : 'none';
-    $$('.g-pick button').forEach(b => b.classList.toggle('on', +b.dataset.p === page));
-    $('.g-lede').innerHTML = view === 'compare' ? '' : `<b>${esc(LX.STY[view].cn)} · ${esc(LX.STY[view].en)}</b>　${esc(LX.STY[view].line)}`;
-    $('.g-sheet').innerHTML = view === 'compare' ? ORDER.map(s => `<figure>${frame(s, page)}<figcaption>${esc(LX.STY[s].cn)}</figcaption></figure>`).join('') : LX.D.slides.map((_, i) => `<figure>${frame(view, i)}</figure>`).join('');
-    $$('.g-sheet .frame').forEach(f => { applyStep($('.slide', f), 99); ro.observe(f); fit(f); f.onclick = e => { e.stopPropagation(); ST.style = f.dataset.s; ST.from = 'gallery'; present(+f.dataset.i, 0); }; }); }
-  $$('.g-nav a').forEach(a => a.onclick = e => { e.preventDefault(); if (a.dataset.v === 'edit') { if (LX.STY[view]) ST.style = view; ST.from = 'gallery'; return edit(); } view = a.dataset.v; draw(); });
-  $$('.g-pick button').forEach(b => b.onclick = () => { page = +b.dataset.p; draw(); });
+  // Render only the selected page across themes, or one complete talk.
+  function frame(s, i) {
+    const st = themeFor(s);
+    const caption = view === 'compare'
+      ? `<b>${esc(st.cn)}</b><span>${esc(st.en)}</span>`
+      : `<b>${num(i)}</b><span>${label(i)}</span>`;
+    return `<figure><button class="frame s-${s}" style="${esc(tok)}" data-s="${s}" data-i="${i}" aria-label="放映${esc(st.cn)}第 ${i+1} 页">${slide(slides[i], i, n, st)}</button><figcaption>${caption}</figcaption></figure>`;
+  }
+  ui.innerHTML = `<div class="g-wrap" lang="zh">
+    <header class="g-head g-nav">
+      <h1>${esc(plain(LX.D.meta.short) || 'academic_niceslides')}</h1>
+      <details><summary>放映快捷键</summary><p>点预览开始放映。点击或按 → 前进，按 ← 后退。<br>S 换风格　N 讲稿　D 数据来源<br>E 编辑　G 返回画廊　F 全屏</p></details>
+      <a href="#" data-v="edit" class="g-edit">编辑幻灯片</a>
+    </header>
+    <div class="g-layout">
+      <nav class="g-nav g-index" aria-label="风格目录">
+        <a href="#" data-v="compare">同页对比 <span>${ORDER.length}</span></a>
+        ${ORDER.map((s, i) => `<a href="#" data-v="${s}"><span>${num(i)}</span>${esc(LX.STY[s].cn)}</a>`).join('')}
+        <select aria-label="选择风格"><option value="compare">同页对比 · ${ORDER.length} 种风格</option>
+          ${ORDER.map((s, i) => `<option value="${s}">${num(i)}　${esc(LX.STY[s].cn)}</option>`).join('')}
+        </select>
+      </nav>
+      <main class="g-main">
+        <div class="g-pick">
+          <button data-dir="-1" aria-label="上一页">←</button>
+          <select aria-label="选择对比页">${slides.map((_, i) => `<option value="${i}">${num(i)} / ${n}　${label(i)}</option>`).join('')}</select>
+          <button data-dir="1" aria-label="下一页">→</button>
+        </div>
+        <div class="g-lede"></div>
+        <div class="g-sheet"></div>
+      </main>
+    </div>
+  </div>` + ORDER.map(s => `<div class="s-${s}">${patternSheet(s)}</div>`).join('');
+  const themes = $('.g-index select'), picker = $('.g-pick select'), sheet = $('.g-sheet');
+  const resize = new ResizeObserver(entries => {
+    for (const {target, contentRect} of entries) target.style.setProperty('--s', contentRect.width / 1920);
+  });
+  function draw() {
+    resize.disconnect();
+    ST.gview = view; ST.gpage = page;
+    const compare = view === 'compare', st = LX.STY[view];
+    themes.value = view; picker.value = page;
+    $$('.g-index a').forEach(a => {
+      if (a.dataset.v === view) a.setAttribute('aria-current', 'true');
+      else a.removeAttribute('aria-current');
+    });
+    $('.g-pick').hidden = !compare;
+    $('.g-lede').hidden = compare;
+    $('[data-dir="-1"]').disabled = page === 0;
+    $('[data-dir="1"]').disabled = page === n - 1;
+    $('.g-lede').innerHTML = compare ? '' : `<b>${esc(st.cn)} · ${esc(st.en)}</b> ${esc(st.line)}`;
+    sheet.innerHTML = compare ? ORDER.map(s => frame(s, page)).join('') : slides.map((_, i) => frame(view, i)).join('');
+    $$('.frame', sheet).forEach(f => {
+      applyStep($('.slide', f), 99);
+      resize.observe(f);
+    });
+  }
+  function choose(s) {
+    view = s; draw(); window.scrollTo(0, 0);
+  }
+  $$('.g-index a').forEach(a => a.onclick = e => { e.preventDefault(); choose(a.dataset.v); });
+  themes.onchange = () => choose(themes.value);
+  picker.onchange = () => { page = +picker.value; draw(); };
+  $$('.g-pick button').forEach(b => b.onclick = () => { page += +b.dataset.dir; draw(); });
+  $('.g-edit').onclick = e => {
+    e.preventDefault(); if (LX.STY[view]) ST.style = view;
+    resize.disconnect(); ST.from = 'gallery'; edit();
+  };
+  sheet.onclick = e => {
+    const f = e.target.closest('.frame'); if (!f) return;
+    e.stopPropagation(); resize.disconnect(); ST.style = f.dataset.s; ST.from = 'gallery'; present(+f.dataset.i, 0);
+  };
   draw();
 }
 addEventListener('resize', () => { if (ST.mode === 'present') showSlide(); });

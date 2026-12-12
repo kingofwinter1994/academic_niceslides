@@ -25,16 +25,25 @@
 .slide footer .who{display:flex;align-items:center;gap:22px}
 .slide footer img.logo{height:38px;width:auto;display:block}
 /* step-by-step reveal: hidden elements keep their space, so nothing moves when they appear */
-.slide [data-step]{transition:opacity .28s ease}
 .slide [data-step].off{opacity:0;visibility:hidden}
+/* Fade evidence in place. Only commentary moves, and only on a forward reveal. */
+@media(prefers-reduced-motion:no-preference){
+  .present .cur [data-step]:not(.off,.pf-layer){transition:opacity .24s cubic-bezier(.2,.7,.3,1)}
+  .present .cur :is(p,li)[data-step].off{translate:0 7px}
+  .present .cur :is(p,li)[data-step]:not(.off){transition:opacity .22s ease-out,translate .28s cubic-bezier(.2,.75,.3,1)}
+  .present .cur .pf-layer:not(.off){transition:opacity .24s ease-out,transform .52s cubic-bezier(.3,0,.2,1),clip-path .52s cubic-bezier(.3,0,.2,1)}
+  .present .cur :is(header,.words){animation:heading-in .2s ease-out}
+  @keyframes heading-in{from{opacity:.55}}
+}
 /* paper figures: shown unaltered; crop, cover and zoom are the only operations */
 .pf{position:relative;overflow:hidden;background:#fff}
-.pf-img{position:absolute;background-repeat:no-repeat;transform-origin:0 0;transition:transform .6s cubic-bezier(.3,0,.2,1),clip-path .6s cubic-bezier(.3,0,.2,1)}
-.pf-img{clip-path:inset(0)}
+.pf-img{position:absolute;background-repeat:no-repeat;transform-origin:0 0;clip-path:inset(0)}
+.present .pf-img:not(.pf-layer){transition:transform .52s cubic-bezier(.3,0,.2,1),clip-path .52s cubic-bezier(.3,0,.2,1)}
 .slide .pf-layer.off{transform:none}
 .pf-img.zoomed{transform:translate(var(--zx),var(--zy)) scale(var(--zs));clip-path:var(--clip)}
 .pf-img .cover{position:absolute;background:#fff}
-.pf-img .mark{position:absolute;border:5px solid var(--b);transition:opacity .2s}
+.pf-img .mark{position:absolute;border:5px solid var(--b)}
+.present .pf-img .mark{transition:opacity .2s}
 .pf-img.zoomed .mark{opacity:0}
 .L-paperfig figure{grid-column:1/9}
 .L-paperfig .notes{grid-column:9/13;display:flex;flex-direction:column;gap:30px;padding-top:6px}
@@ -120,6 +129,14 @@
 .L-title h1{font-size:104px;line-height:1.04;font-weight:var(--w-title);text-wrap:balance}
 .L-title .sub{font-size:var(--t-body);max-width:1000px}
 .L-title .by{font-size:var(--t-small);color:var(--mute)}
+/* Text-only covers use a wider title measure, with a shorter reading line below. */
+.slide.L-title.type-only .words{grid-column:1/12;justify-content:center}
+.slide.L-title.type-only .sub{max-width:1180px;text-wrap:pretty}
+.slide.L-title.type-only .by{max-width:1260px;text-wrap:balance}
+.slide.L-title:lang(zh) h1{line-height:1.16;letter-spacing:normal}
+.slide.L-title :is(.sub,.by):empty:not([contenteditable]){display:none}
+.slide :is(h1,h2,.sub,.by){overflow-wrap:anywhere}
+.slide :is(.notes p,li>span,figcaption,.caption){text-wrap:pretty}
 
 .slide .secnav,.slide .citeline,.slide .fp{display:none}
 .slide .nofact{background:#C4160A;color:#fff;padding:0 .2em}
